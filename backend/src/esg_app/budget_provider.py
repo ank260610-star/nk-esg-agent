@@ -13,6 +13,8 @@ from .model_budget import ModelBudget, BudgetBlocked
 # Official CNY peak/cache-miss rates, checked 2026-11-28. Never assume cache discounts.
 FLASH_MODELS = {'deepseek-flash','deepseek-v4-flash','deepseek-v4-flash-vision-exp'}
 INPUT_BOUND = 1_000_000
+MAX_REQUEST_BYTES = 2_000_000
+INPUT_FRAMING_ALLOWANCE = 65_536
 MAX_OUTPUT = 49_152
 PRICE_EXPIRY = date(2026, 12, 5)
 
@@ -62,9 +64,12 @@ def completion(payload,key,timeout,role, *, budget=None, transport=upstream, pro
                 raise BudgetBlocked('Multimodal pricing unsupported')
             if any(isinstance(b.get('content'),list) and any(x.get('type') != 'text' for x in b['content']) for b in content):
                 raise BudgetBlocked('Multimodal tool result unsupported')
-    if len(json.dumps(payload,ensure_ascii=False).encode())>400_000:raise BudgetBlocked('Payload exceeds audited prompt limit')
+    payload_bytes = len(json.dumps(payload,ensure_ascii=False).encode())
+    if payload_bytes>MAX_REQUEST_BYTES:raise BudgetBlocked('Payload exceeds audited prompt limit')
+    # Byte-level text fallback bounds input tokens; reserve framing headroom as well.
+    input_bound = max(INPUT_BOUND, payload_bytes + INPUT_FRAMING_ALLOWANCE)
     budget=budget or configured_budget()
-    rid=budget.reserve(role,INPUT_BOUND*2+output*8)
+    rid=budget.reserve(role,input_bound*2+output*8)
     # Unknown billing retains the reservation and blocks both roles until reconciliation.
     try:
         body,ctype=transport(payload,key,timeout)
@@ -86,7 +91,7 @@ def completion(payload,key,timeout,role, *, budget=None, transport=upstream, pro
             inp=sum(values) if all(type(v)is int and v>=0 for v in values) else None
             out=usage.get('output_tokens')
         else:inp,out=usage.get('prompt_tokens'),usage.get('completion_tokens')
-        if type(inp)is int and type(out)is int and 0<=inp<=INPUT_BOUND and 0<=out<=output:
+        if type(inp)is int and type(out)is int and 0<=inp<=input_bound and 0<=out<=output:
             budget.settle(rid,inp*2+out*8)
         else:
             budget.pause()
@@ -109,7 +114,7 @@ def sdk_gateway(key, *, transport=upstream):
                 self.send_error(403);return
             try:
                 length=int(self.headers.get('Content-Length','0'))
-                if not 0<length<=400_000:raise BudgetBlocked('Invalid request size')
+                if not 0<length<=MAX_REQUEST_BYTES:raise BudgetBlocked('Invalid request size')
                 payload=json.loads(self.rfile.read(length))
                 if payload.get('stream') and not messages:
                     payload['stream_options']={'include_usage':True}

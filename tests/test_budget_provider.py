@@ -92,3 +92,34 @@ def test_messages_gateway_auth_and_budget_rejection(tmp_path,monkeypatch):
         with pytest.raises(HTTPError)as error:urlopen(req)
         assert error.value.code==429
     assert not called
+
+
+def test_large_resumed_context_uses_a_larger_shared_reservation(tmp_path,monkeypatch):
+    path=tmp_path/'cost.sqlite3'
+    monkeypatch.setenv('ESG_BUDGET_PATH',str(path))
+    monkeypatch.setenv('ESG_BUDGET_CAP_MICRO','5000000')
+    p=payload();p['messages'][0]['content']='a'*1_100_000
+    wire=json.dumps(p).encode();held=[]
+    def provider(*args):
+        held.append(ModelBudget(path,cap_micro=5000000).snapshot()['reserved_micro'])
+        return json.dumps({'usage':{'prompt_tokens':1_050_000,'completion_tokens':1}}).encode(),'application/json'
+    with sdk_gateway('fake-key',transport=provider)as(url,token):
+        req=Request(url+'/chat/completions',data=wire,headers={'Authorization':'Bearer '+token})
+        with urlopen(req)as response:assert response.status==200
+    assert held==[(len(wire)+65_536)*2+100*8]
+    snapshot=ModelBudget(path,cap_micro=5000000).snapshot()
+    assert snapshot['charged_micro']==2_100_008 and snapshot['reserved_micro']==0
+
+
+def test_oversized_gateway_request_rejected_before_reservation(tmp_path,monkeypatch):
+    path=tmp_path/'cost.sqlite3'
+    monkeypatch.setenv('ESG_BUDGET_PATH',str(path))
+    monkeypatch.setenv('ESG_BUDGET_CAP_MICRO','5000000')
+    called=[]
+    def provider(*args):called.append(True);return b'{}','application/json'
+    with pytest.raises(BudgetBlocked),sdk_gateway('fake-key',transport=provider)as(url,token):
+        req=Request(url+'/chat/completions',data=b'x'*2_000_001,headers={'Authorization':'Bearer '+token})
+        with pytest.raises(HTTPError)as error:urlopen(req)
+        assert error.value.code==429
+    assert not called
+    assert ModelBudget(path,cap_micro=5000000).snapshot()['reserved_micro']==0

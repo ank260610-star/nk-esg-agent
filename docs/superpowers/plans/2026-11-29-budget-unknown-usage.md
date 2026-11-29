@@ -25,3 +25,10 @@ Missing/null/non-dict usage, incomplete token fields, incomplete SSE, malformed 
 - [x] Run focused tests to reproduce the missing pause.
 - [x] Pause on provider/parsing exceptions and on absent non-dict usage; preserve the original exception and valid settlement.
 - [x] Run budget tests and related recovery tests; review the complete PR diff before any commit/push.
+
+### Task 2: Resumed context admission
+
+- [x] Reproduce the 400KB transport rejection with a persisted-session offline probe.
+- [x] Test a 1.1MB request with increased shared reservation, and a request above 2MB rejected before transport.
+- [x] Bound input by max(1,000,000, UTF-8 serialized bytes + 65,536); cap wire and serialized bodies at 2,000,000 bytes; preserve checkpoint/cap and pause semantics.
+- [x] Run focused and full regression before real retry or PR update.
