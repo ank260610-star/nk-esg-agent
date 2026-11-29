@@ -48,7 +48,9 @@ def test_beta_frontend_review_export_and_restart(prepared):
     page=c.get('/',headers=headers())
     assert page.status_code==200 and 'byd_v4_review' in page.text
     assert 'synthetic pending' in page.text
-    assert c.get('/',headers=headers('bob')).status_code==404
+    other = c.get('/',headers=headers('bob'))
+    assert other.status_code == 200 and 'byd_v4_review' not in other.text
+    assert '/reports/new' in other.text
     assert c.get('/api/reports/BYD-2024-synthetic/pdf',headers=headers()).status_code==200
     pending=c.post('/tasks/byd_v4_review/review-dispositions',headers=headers(Origin=ORIGIN),json=dict(
         expected_revision=0,target_type='metric',target_id='import_E02_2023',decision='confirm',reason='attempted bypass'))

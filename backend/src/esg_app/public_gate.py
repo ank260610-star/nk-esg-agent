@@ -68,17 +68,20 @@ def install_public_gate(app, settings):
                 if request.headers.get('origin') != settings.public_origin:
                     return error(403, 'ORIGIN_REQUIRED')
             try:
+                from .report_upload import MAX_UPLOAD_BODY
+                body_limit = MAX_UPLOAD_BODY if path == '/reports/upload' and request.method == 'POST' else settings.max_request_bytes
                 length = int(request.headers.get('content-length', '0'))
-                if length < 0 or length > settings.max_request_bytes:
+                if length < 0 or length > body_limit:
                     return error(413, 'REQUEST_TOO_LARGE')
             except ValueError:
                 return error(400, 'INVALID_LENGTH')
             body = bytearray()
             async for chunk in request.stream():
-                if len(body) + len(chunk) > settings.max_request_bytes:
+                if len(body) + len(chunk) > body_limit:
                     return error(413, 'REQUEST_TOO_LARGE')
                 body.extend(chunk)
             request._body = bytes(body)
+            del body
             # Existing user routes consume X-User; clients never control that identity in public mode.
             request.scope['headers'] = [(k, v) for k, v in request.scope['headers']
                                         if k not in (b'x-user', b'cookie', b'x-esg-proxy-secret', b'x-esg-user')]
@@ -97,9 +100,8 @@ def install_public_gate(app, settings):
                     with app.state.tasks.transaction() as db:
                         candidates = list(db.execute('SELECT task_id,results FROM tasks'))
                     task_id = next((tid for tid, raw in candidates if owned(json.loads(raw), actor)), None)
-                    if task_id is None:
-                        return error(404, 'NO_ASSIGNED_TASK')
-                    request.scope['query_string'] = urlencode({'task_id': task_id}).encode()
+                    if task_id is not None:
+                        request.scope['query_string'] = urlencode({'task_id': task_id}).encode()
             match = re.fullmatch(r'/api/reports/([^/]+)/pdf', path)
             if match:
                 with app.state.tasks.transaction() as db:

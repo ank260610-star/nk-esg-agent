@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>澄境 · 环境披露业务工作台</title>
-<link rel="stylesheet" href="/static/business.css?v=phase1b"><script type="module" src="/static/js/business.js?v=save-lifecycle-1"></script>
+<link rel="stylesheet" href="/static/business.css?v=upload-1"><script type="module" src="/static/js/business.js?v=save-lifecycle-1"></script>
 </head>
 <body>
 <a class="skip" href="#metrics">跳到指标与证据</a>
@@ -11,7 +11,7 @@
 <div id="feedback" role="status" aria-live="polite" hidden></div>
 <div id="business-root" data-task-id="{{ task.task_id if task else '' }}" data-revision="{{ task.revision if task else '' }}">
 {% if not task %}
-<main class="empty panel"><h1>报告导入与任务</h1><p>当前没有任务。请先通过可信业务宿主登记报告并创建任务，再使用任务链接打开工作台。</p><p>页面不会回退到模拟数据。上传与任务创建接口尚未接入。</p><button disabled>上传接口待提供</button></main>
+<main class="empty panel"><h1>报告导入与任务</h1><p>当前没有任务可供查看。上传企业 PDF 并选择指标年度，创建属于当前用户的分析任务。</p><a href="/reports/new">上传 PDF，创建任务</a><p>资料不足时保留未知项，展示证据覆盖率、参考分及区间，不强行生成最终分。</p></main>
 {% else %}
 {% set latest = runs[0] if runs else none %}
 {% set run_status = latest.status.value if latest else '' %}
@@ -39,11 +39,11 @@
   <dl><dt>当前版本</dt><dd>revision {{ task.revision }}</dd><dt>业务阶段</dt><dd>{{ task.stage }}</dd><dt>企业ID</dt><dd>{{ task.company_id|present }}</dd><dt>选定指标年度</dt><dd>{{ task.selected_years|join('、') or '待补齐' }}</dd></dl>
   <h2>报告集</h2>
   {% for report in report_metadata %}
-  <article class="report-card"><strong>{{ report.company_name|present }}</strong><p>{{ report.report_year|present }}年度 · {{ report.report_id }}</p><small>SHA-256：{{ report.sha256|present }}</small><small>解析版本：{{ report.parser_version|present }}</small><a href="/api/reports/{{ report.report_id|urlencode }}/pdf#page=1" target="_blank" rel="noopener">查看登记PDF</a></article>
+  <article class="report-card"><strong>{{ report.company_name|present }}</strong><p>{{ report.report_year|present }}年度 · {{ report.report_id }}</p><small>SHA-256：{{ report.sha256|present }}</small><small>解析版本：{{ report.parser_version|present }}</small>{% for issue in report.issues|default([]) %}<p class="warn">{{ '探测页未发现文字层，可能需要OCR；以完整解析结果为准。' if issue.code == 'NO_TEXT_LAYER' else issue.message }}</p>{% endfor %}<a href="/api/reports/{{ report.report_id|urlencode }}/pdf#page=1" target="_blank" rel="noopener">查看登记PDF</a></article>
   {% else %}<p class="muted">报告元数据待补齐。</p>{% endfor %}
   <p class="muted">绑定报告：{{ report_ids|join('、') or '未登记' }}</p>
-  <button disabled>报告导入接口待接入</button>
-  <div class="sidebar-bottom"><p>自建试验规则，非官方评分。</p><p>本地用户会话不能作为生产认证；尚未开放公网。</p></div>
+  <a href="/reports/new">报告导入：上传新PDF，创建独立任务</a>
+  <div class="sidebar-bottom"><p>自建试验规则，非官方评分。</p><p>{{ '公网内测由认证网关保护，模型预算为0。' if public_mode else '本地用户会话仅供原型调试，不能作为公网认证。' }}</p></div>
 </aside>
 <main class="analysis" tabindex="0">
   <div class="panel-heading"><div><div class="section-label">ANALYSIS</div><h2>指标与证据</h2></div><button type="button" data-refresh>刷新任务</button></div>
@@ -104,6 +104,7 @@
 </main>
 <aside class="findings" tabindex="0">
   <div class="section-label">FINDINGS</div><h2>评分与未知项</h2>
+  {% if not checks %}<p class="warn">尚未生成检查建议。当前覆盖率仅表示还没有已判定项，不表示企业未披露；请先启动分析。</p>{% endif %}
   {% if score %}<section class="score-card"><p class="warn">{{ score.label|status_label }} · 项目自建试验规则</p><dl><dt>证据覆盖率</dt><dd>{{ score.coverage|percentage }}</dd><dt>参考分</dt><dd>{{ score.reference_score|points }}</dd><dt>可能区间</dt><dd>[{{ score.lower_bound|points }}, {{ score.upper_bound|points }}]</dd><dt>最终分</dt><dd>{{ score.final_score|points }}</dd></dl><p class="muted">未知不计0；未复核建议不能视为已认可结论。</p></section>{% else %}<p>还没有有效评分结果。</p>{% endif %}
   {% if import_pending_audit %}<details class="check-card"><summary>导入时的待确认记录（原始审计快照）</summary>
   <p class="muted">此处保留原始分流，不表示已完成核查；当前处理状态见各指标的人工处置。</p>

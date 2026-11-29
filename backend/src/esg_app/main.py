@@ -485,10 +485,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.get("/", response_class=HTMLResponse)
     def index(request: Request, task_id: str | None = None):
         store: InMemoryTaskStore = app.state.tasks
+        actor = request.headers.get('x-user') or request.cookies.get('esg_user') or 'local_user'
+        from .review_dispositions import can_review
+        from .public_gate import owned
+        visible = owned if settings.public_mode else can_review
         if not task_id:
-            task_id = next(iter(store._tasks), None)
+            task_id = next((tid for tid, view in store._tasks.items() if visible(view.results, actor)), None)
         rec = store.get(task_id) if task_id else None
-        if task_id and rec is None:
+        if task_id and (rec is None or not can_review(rec.results, actor)):
             return HTMLResponse("<h1>404 · 任务不存在</h1>", status_code=404)
         evidence_by_id = {e.evidence_id: evidence_view(e) for e in task_evidence(task_id)} if task_id else {}
         checks = app.state.checks.get(task_id, []) if task_id else []
@@ -524,6 +528,22 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         results = rec.results if rec else {}
         report_metadata = [r for r in (results or {}).get('reports', [])
                            if isinstance(r, dict) and r.get('report_id') in (task_view or {}).get('report_ids', [])]
+        if task_view:
+            with store.transaction() as db:
+                parsed = {rid: (version, json.loads(summary)) for rid, version, summary in db.execute(
+                    'SELECT report_id,version,summary FROM task_parses WHERE task_id=?', (task_id,))}
+            for report in report_metadata:
+                if report['report_id'] in parsed:
+                    version, summary = parsed[report['report_id']]
+                    report.update(parser_version=version, status=summary['status'], issues=summary['issues'])
+            if any(a.get('is_current') and a['revision'] == rec.revision for a in artifacts):
+                task_view['stage'] = 'exported'
+            elif any(c.get('is_current', True) for c in checks):
+                task_view['stage'] = 'checks'
+            elif records:
+                task_view['stage'] = 'metrics'
+            elif parsed:
+                task_view['stage'] = 'parsed'
         referenced = {eid for item in [*records, *checks] for eid in item.get('evidence_ids', [])}
         for eid, ev in list(evidence_by_id.items()):
             if eid in referenced:
@@ -553,13 +573,74 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "is_fixture": (results or {}).get("task", {}).get("is_fixture") is True,
             "rule_titles": {c['check_id']: c['title'] for c in app.state.rulebook['checks']},
             "runner_available": app.state.agent_starter is not None,
+            "public_mode": settings.public_mode,
             "issues": business.get('issues', []),
         })
         # 本地单用户原型：访问页面即建立会话 cookie，浏览器表单无需手写 header
         response.headers["Cache-Control"] = "no-store"
         if not settings.public_mode:
-            response.set_cookie("esg_user", "local_user", httponly=True, samesite="lax")
+            response.set_cookie("esg_user", actor, httponly=True, samesite="lax")
         return response
+
+    @app.get('/reports/new', response_class=HTMLResponse)
+    def new_report(request: Request):
+        if request.headers.get('x-agent-token') or request.headers.get('authorization', '').lower().startswith('bearer '):
+            return JSONResponse(status_code=403, content=error_envelope('FORBIDDEN', 'User session required'))
+        response = templates.TemplateResponse(request, 'upload.html', {
+            'runner_available': app.state.agent_starter is not None, 'public_mode': settings.public_mode})
+        response.headers['Cache-Control'] = 'no-store'
+        if not settings.public_mode:
+            actor = request.headers.get('x-user') or request.cookies.get('esg_user') or 'local_user'
+            response.set_cookie('esg_user', actor, httponly=True, samesite='lax')
+        return response
+
+    @app.post('/reports/upload')
+    async def upload_report(request: Request, x_user: str | None = Header(default=None),
+                            x_agent_token: str | None = Header(default=None)):
+        denied = require_user_session(x_user, x_agent_token, request)
+        if denied:
+            return denied
+        origin = request.headers.get('origin')
+        if origin and origin != (settings.public_origin if settings.public_mode else str(request.base_url).rstrip('/')):
+            return JSONResponse(status_code=403, content=error_envelope('FORBIDDEN', 'Same-origin upload required'))
+        from .report_upload import MAX_UPLOAD_BODY, create_uploaded_task
+        from .parse_service import MAX_BYTES
+        from starlette.datastructures import UploadFile
+        actor = x_user or request.cookies.get('esg_user')
+        form = None
+        try:
+            if not request.headers.get('content-type', '').startswith('multipart/form-data'):
+                raise ParseError('INVALID_INPUT', 422, 'Multipart PDF upload required')
+            raw = bytearray()
+            async for chunk in request.stream():
+                if len(raw) + len(chunk) > MAX_UPLOAD_BODY:
+                    raise ParseError('FILE_TOO_LARGE', 413, 'Upload exceeds 50 MiB plus form overhead')
+                raw.extend(chunk)
+            request._body = bytes(raw)
+            del raw
+            try:
+                form = await request.form(max_files=1, max_fields=3, max_part_size=8192)
+            except Exception:
+                raise ParseError('INVALID_INPUT', 422, 'Invalid multipart upload') from None
+            if len(form.multi_items()) != 4 or set(form) != {'file', 'company_name', 'report_year', 'years'}:
+                raise ParseError('INVALID_INPUT', 422, 'Exactly one PDF and three metadata fields required')
+            file = form['file']
+            if not isinstance(file, UploadFile) or not (file.filename or '').lower().endswith('.pdf'):
+                raise ParseError('INVALID_INPUT', 422, 'Select a PDF file')
+            fields = {k: form[k] for k in ('company_name', 'report_year', 'years')}
+            if any(not isinstance(v, str) for v in fields.values()):
+                raise ParseError('INVALID_INPUT', 422, 'Invalid report metadata')
+            data = await file.read(MAX_BYTES + 1)
+            return await run_in_threadpool(create_uploaded_task, app, actor,
+                                           request.headers.get('idempotency-key'), fields, data)
+        except ParseError as exc:
+            return JSONResponse(status_code=exc.status, content=exc.payload)
+        except Exception:
+            return JSONResponse(status_code=500, content=error_envelope(
+                'INTERNAL_ERROR', 'Upload outcome must be checked by replaying the same request key', True))
+        finally:
+            if form is not None:
+                await form.close()
 
     @app.get("/api/reports/{report_id}/pdf")
     def report_pdf(report_id: str, request: Request,
@@ -571,6 +652,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             return denied
         if not re.fullmatch(r"[A-Za-z0-9_.:-]{1,128}", report_id):
             return JSONResponse(status_code=404, content=error_envelope("NOT_FOUND", "report not found"))
+        from .review_dispositions import can_review
+        actor = x_user or request.cookies.get('esg_user')
+        if not any(report_id in bound_reports(view.results) and can_review(view.results, actor)
+                   for view in app.state.tasks._tasks.values()):
+            return JSONResponse(status_code=404, content=error_envelope('NOT_FOUND', 'report not found'))
         path = app.state.report_paths.get(report_id) or app.state.tasks.report_path(report_id)
         if settings.public_mode and path is not None:
             path = (data_dir / Path(path).name).resolve()
@@ -784,4 +870,23 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     from .public_gate import install_public_gate
     install_public_gate(app, settings)
+
+    # One upload per worker: admit before either middleware buffers the body or
+    # multipart spools it into the container's bounded temporary filesystem.
+    import threading
+    upload_slot = threading.BoundedSemaphore(1)
+
+    @app.middleware('http')
+    async def limit_upload_intake(request, call_next):
+        if request.url.path != '/reports/upload' or request.method != 'POST':
+            return await call_next(request)
+        if not upload_slot.acquire(blocking=False):
+            return JSONResponse(status_code=429, content=error_envelope(
+                'UPLOAD_BUSY', 'Another upload is in progress; retry the same upload key', True),
+                headers={'Retry-After': '2', 'Cache-Control': 'no-store'})
+        try:
+            return await call_next(request)
+        finally:
+            upload_slot.release()
+
     return app
