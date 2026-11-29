@@ -30,6 +30,37 @@ def test_timeout_holds_reservation(tmp_path):
     def fail(*args):raise TimeoutError()
     with pytest.raises(TimeoutError):completion(payload(),'fake',1,'sdk',budget=b,transport=fail)
     assert b.snapshot()['reserved_micro']==2_000_800
+    with pytest.raises(BudgetBlocked):
+        ModelBudget(b.path,cap_micro=10000000).reserve('extractor',1)
+
+
+@pytest.mark.parametrize('body,ctype,protocol', [
+    (b'{}','application/json','openai'),
+    (b'{"usage":null}','application/json','openai'),
+    (b'{"usage":"unknown"}','application/json','openai'),
+    (b'{"usage":{}}','application/json','openai'),
+    (b'{"usage":{"prompt_tokens":10}}','application/json','openai'),
+    (b'{"usage":{"prompt_tokens":true,"completion_tokens":1}}','application/json','openai'),
+    (b'not-json','application/json','openai'),
+    (b'data: [DONE]\n\n','text/event-stream','openai'),
+    (b'data: {broken}\n\n','text/event-stream','openai'),
+    (b'data: {"type":"message_start","message":{"usage":{"input_tokens":10}}}\n\n','text/event-stream','anthropic'),
+])
+def test_unknown_usage_pauses_both_roles_across_restart(tmp_path,body,ctype,protocol):
+    b=ModelBudget(tmp_path/'cost.sqlite3',cap_micro=10000000)
+    called=[]
+    def provider(*args):
+        called.append(True)
+        return body,ctype
+    with pytest.raises((BudgetBlocked,ValueError)):
+        completion(payload(),'fake',1,'sdk',budget=b,transport=provider,protocol=protocol)
+    snapshot=b.snapshot()
+    assert snapshot['reserved_micro']==2_000_800
+    assert snapshot['charged_micro']==0
+    restored=ModelBudget(b.path,cap_micro=10000000)
+    with pytest.raises(BudgetBlocked):
+        completion(payload(),'fake',1,'extractor',budget=restored,transport=provider)
+    assert called==[True]
 
 
 def test_sdk_stream_usage_and_unpriced_model(tmp_path):

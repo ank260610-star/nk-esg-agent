@@ -65,17 +65,21 @@ def completion(payload,key,timeout,role, *, budget=None, transport=upstream, pro
     if len(json.dumps(payload,ensure_ascii=False).encode())>400_000:raise BudgetBlocked('Payload exceeds audited prompt limit')
     budget=budget or configured_budget()
     rid=budget.reserve(role,INPUT_BOUND*2+output*8)
-    # A timeout or invalid response retains reservation: the provider may already have billed it.
-    body,ctype=transport(payload,key,timeout)
-    usage=None
-    if 'event-stream'in ctype:
-        for line in body.splitlines():
-            if line.startswith(b'data:')and line[5:].strip()!=b'[DONE]':
-                event=json.loads(line[5:])
-                if protocol == 'anthropic':
-                    usage = {**(usage or {}), **event.get('message',{}).get('usage',{}), **event.get('usage',{})}
-                else:usage=event.get('usage')or usage
-    else:usage=json.loads(body).get('usage')
+    # Unknown billing retains the reservation and blocks both roles until reconciliation.
+    try:
+        body,ctype=transport(payload,key,timeout)
+        usage=None
+        if 'event-stream'in ctype:
+            for line in body.splitlines():
+                if line.startswith(b'data:')and line[5:].strip()!=b'[DONE]':
+                    event=json.loads(line[5:])
+                    if protocol == 'anthropic':
+                        usage = {**(usage or {}), **event.get('message',{}).get('usage',{}), **event.get('usage',{})}
+                    else:usage=event.get('usage')or usage
+        else:usage=json.loads(body).get('usage')
+    except Exception:
+        budget.pause()
+        raise
     if isinstance(usage,dict):
         if protocol == 'anthropic':
             values=[usage.get('input_tokens'), usage.get('cache_creation_input_tokens',0), usage.get('cache_read_input_tokens',0)]
@@ -87,6 +91,9 @@ def completion(payload,key,timeout,role, *, budget=None, transport=upstream, pro
         else:
             budget.pause()
             raise BudgetBlocked('Usage outside reserved bounds; request held for reconciliation')
+    else:
+        budget.pause()
+        raise BudgetBlocked('Usage unavailable; request held for reconciliation')
     return body,ctype
 
 
