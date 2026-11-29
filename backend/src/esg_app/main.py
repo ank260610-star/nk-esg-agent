@@ -594,6 +594,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         actor = x_user or request.cookies.get('esg_user')
         if meta.get('user_identity') and meta['user_identity'] != 'user:' + actor:
             return JSONResponse(status_code=404, content=error_envelope('NOT_FOUND', 'artifact not found'))
+        from .review_dispositions import can_review
+        task = app.state.tasks.get(meta['task_id'])
+        if task is None or not can_review(task.results, actor):
+            return JSONResponse(status_code=404, content=error_envelope('NOT_FOUND', 'artifact not found'))
         content = artifact_store.get_content(artifact_id)
         if content is None:
             return JSONResponse(status_code=404, content=error_envelope("NOT_FOUND", "artifact not found"))
@@ -691,9 +695,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         denied = require_user_session(x_user, x_agent_token, request)
         if denied:
             return denied
+        actor = x_user or request.cookies.get('esg_user')
         rec = app.state.tasks.get(task_id)
         if rec is None:
             return JSONResponse(status_code=404, content=error_envelope("NOT_FOUND", "task not found"))
+        from .review_dispositions import can_review
+        if not can_review(rec.results, actor):
+            return JSONResponse(status_code=403, content=error_envelope('FORBIDDEN', 'task belongs to another user'))
         body = await _read_submission(request)
         mode = str(body.get("mode", "full_evaluation"))
         if mode not in ("full_evaluation", "question", "resume"):
@@ -726,12 +734,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         prompt = json.dumps({'task_id':task_id,'mode':mode,'revision':rec.revision,'user_question':question},ensure_ascii=False)
         session_id = f"sess_{uuid.uuid4().hex[:12]}"
         if mode == 'resume':
-            previous = [r for r in app.state.runs.list_for_task(task_id) if r.status.value=='waiting_review']
+            previous = [r for r in app.state.runs.list_for_task(task_id) if r.status.value in ('waiting_review','waiting_budget')]
             if not previous:
                 return JSONResponse(status_code=422,content=error_envelope('INVALID_STATE','No review-paused session is available to resume'))
             session_id = previous[-1].session_id
         try:
-            run = app.state.runs.create_queued(task_id, session_id=session_id)
+            run = app.state.runs.create_queued(
+                task_id, session_id=session_id,
+                owner=('user:' + actor) if actor else None,
+            )
         except RuntimeError:
             return JSONResponse(status_code=409,content={**error_envelope('RUN_BUSY','Task already has an active run'),'task_id':task_id,'revision':rec.revision})
 

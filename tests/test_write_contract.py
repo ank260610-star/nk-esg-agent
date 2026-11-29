@@ -346,15 +346,21 @@ def test_export_build_failure_cleanup_then_same_key_retry(tmp_path, monkeypatch)
 
 
 def test_export_replay_restart_and_stale_download(tmp_path):
+    """用户导出：幂等重放、重启持久、旧导出失效；归属为已认证用户。"""
     import hashlib
 
     app, c = setup(tmp_path)
     key = str(uuid4())
-    first = post(c, "exports", dict(expected_revision=3), key).json()
+    first = c.post("/tasks/t1/exports",
+                   headers={"X-User": "local_user", "Idempotency-Key": key},
+                   json=dict(expected_revision=3)).json()
     assert validate("export_analysis_output", first)
     restarted = create_app(Settings(database_path=str(tmp_path / "test.db")))
     c2 = TestClient(restarted)
-    assert post(c2, "exports", dict(expected_revision=3), key).json() == first
+    again = c2.post("/tasks/t1/exports",
+                    headers={"X-User": "local_user", "Idempotency-Key": key},
+                    json=dict(expected_revision=3)).json()
+    assert again == first
     assert restarted.state.tasks.get("t1").revision == 3
     restarted.state.tasks.get("t1").revision = 4
     for artifact in first["data"]["artifacts"]:

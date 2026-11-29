@@ -8,6 +8,7 @@ import secrets
 from importlib.resources import files
 
 from .harness_runner import run_agent
+from .model_budget import BudgetBlocked
 from .parse_repository import token_identity, read_business
 from .run_jobs import RunStatus
 from .review_dispositions import review_complete, visible_dispositions, restricted_check_ids
@@ -24,6 +25,13 @@ def make_agent_starter(app, sdk_run=run_agent):
             raise RuntimeError("Bound task is unavailable")
         token = secrets.token_urlsafe(32)
         app.state.tasks.issue_agent_token(task_id, token)
+        # 服务端把令牌绑定到已认证运行发起人；导出归属只信此绑定，不信模型参数。
+        bound_run = app.state.runs.get(run_id)
+        owner = getattr(bound_run, 'owner', None)
+        if owner:
+            from .artifact_ownership import bind_agent_token_owner
+            with app.state.tasks.transaction() as db:
+                bind_agent_token_owner(db, token_identity(token), owner)
         prompt = (
             files("esg_app")
             .joinpath("prompts/esg-agent.md")
@@ -54,6 +62,12 @@ def make_agent_starter(app, sdk_run=run_agent):
                 task_id=task_id,
                 resume=mode == "resume",
             )
+        except BudgetBlocked:
+            run.status = RunStatus.WAITING_BUDGET
+            run.answer = '合并费用预留触及检查点或上限，已暂停；需核对账本及授权后继续原会话。'
+            run.revision = app.state.tasks.get(task_id).revision
+            app.state.runs.save(run)
+            return
         except Exception:
             raise RuntimeError(
                 "Harness execution failed; task outcome must be checked before retry"
