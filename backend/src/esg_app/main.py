@@ -870,4 +870,23 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     from .public_gate import install_public_gate
     install_public_gate(app, settings)
+
+    # One upload per worker: admit before either middleware buffers the body or
+    # multipart spools it into the container's bounded temporary filesystem.
+    import threading
+    upload_slot = threading.BoundedSemaphore(1)
+
+    @app.middleware('http')
+    async def limit_upload_intake(request, call_next):
+        if request.url.path != '/reports/upload' or request.method != 'POST':
+            return await call_next(request)
+        if not upload_slot.acquire(blocking=False):
+            return JSONResponse(status_code=429, content=error_envelope(
+                'UPLOAD_BUSY', 'Another upload is in progress; retry the same upload key', True),
+                headers={'Retry-After': '2', 'Cache-Control': 'no-store'})
+        try:
+            return await call_next(request)
+        finally:
+            upload_slot.release()
+
     return app

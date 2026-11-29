@@ -19,7 +19,7 @@
 
 代码合并不等于部署更新或最终交付验收。部署版本、公网实机验收和真实模型运行证据须分别留档；仓库自动测试不能代替这些记录。新归属逻辑不会自动修复既有导出，旧产物需备份、逐条核对证据、预演后再限定迁移。
 
-当前代码最近验证记录为 **Python 520 passed、30 subtests passed、0 skipped；Node 前端 12/12**，见[上传与分析衔接验证记录](docs/validation/pdf-upload-2026-11-29.md)。归属专项 21 项及迁移限制见[导出归属审核记录](docs/validation/export-ownership-2026-11-29.md)。这些是对应代码版本的离线验证结果，不表示运行中的服务已升级。
+当前代码最近验证记录为 **Python 524 passed、30 subtests passed、0 skipped；Node 前端 14/14**，见[上传与分析衔接验证记录](docs/validation/pdf-upload-2026-11-29.md)。归属专项 21 项及迁移限制见[导出归属审核记录](docs/validation/export-ownership-2026-11-29.md)。这些是对应代码版本的离线验证结果，不表示运行中的服务已升级。
 
 ## 本地快速体验
 

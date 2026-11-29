@@ -69,7 +69,7 @@ def install_public_gate(app, settings):
                     return error(403, 'ORIGIN_REQUIRED')
             try:
                 from .report_upload import MAX_UPLOAD_BODY
-                body_limit = MAX_UPLOAD_BODY if path == '/reports/upload' else settings.max_request_bytes
+                body_limit = MAX_UPLOAD_BODY if path == '/reports/upload' and request.method == 'POST' else settings.max_request_bytes
                 length = int(request.headers.get('content-length', '0'))
                 if length < 0 or length > body_limit:
                     return error(413, 'REQUEST_TOO_LARGE')

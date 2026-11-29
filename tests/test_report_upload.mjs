@@ -44,3 +44,15 @@ test('definite validation failure restores editing and a corrected upload gets a
   assert.equal(b.feedback.textContent,'报告年度无效');await b.submit();
   assert.equal(b.calls[1].headers['Idempotency-Key'],'key-2');
 });
+
+for (const response of [
+  {status:200,body:{ok:true,data:null,error:null}},
+  {status:429,body:{ok:false,data:null,error:{code:'UPLOAD_BUSY',message:'Retry the same upload'}}},
+]) test(`uncertain/busy ${response.status} preserves the original upload`,async()=>{
+  const b=browser([response,success]);await b.submit();
+  assert.equal(b.inputs[0].disabled,true);
+  assert.match(b.feedback.textContent,/核对本次上传/);
+  await b.submit();
+  assert.equal(b.calls[1].body,b.calls[0].body);
+  assert.equal(b.calls[1].headers['Idempotency-Key'],b.calls[0].headers['Idempotency-Key']);
+});

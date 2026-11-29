@@ -25,8 +25,8 @@ form.addEventListener('submit',async event=>{
     if(response.status>=500){uncertain=true;throw new Error('服务端暂不可用，需核对本次上传结果。');}
     let data;
     try{data=decodeResponse(response.status,payload);}catch(error){
-      // An idempotency conflict requires keeping the original request for investigation.
-      uncertain=error.code==='IDEMPOTENCY_CONFLICT';throw error;
+      // Uncertain results and temporary admission failures must retain the upload key.
+      uncertain=error.uncertain || response.status===429 || error.code==='IDEMPOTENCY_CONFLICT';throw error;
     }
     if(!/^\/\?task_id=task_[a-f0-9]{32}$/.test(data.task_url))throw new Error('任务链接无效，请核对上传结果。');
     confirmed=true;link.href=data.task_url;link.hidden=false;

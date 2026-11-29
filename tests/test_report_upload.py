@@ -64,6 +64,8 @@ def test_idempotent_upload_replay_conflict_and_concurrency(uploaded_app):
     raw, key = pdf_bytes(), str(uuid4())
     with ThreadPoolExecutor(max_workers=2) as pool:
         results = list(pool.map(lambda _: upload(client, raw, key), range(2)))
+    assert all(r.status_code in (200, 429) for r in results)
+    results = [upload(client, raw, key) if r.status_code == 429 else r for r in results]
     assert [r.status_code for r in results] == [200, 200]
     assert results[0].json() == results[1].json()
     fresh = TestClient(create_app(app.state.settings))
@@ -134,6 +136,61 @@ def test_scan_is_registered_with_warning_not_fabricated_data(uploaded_app):
         assert read_business(db, task_id)['records'] == []
 
 
+@pytest.mark.parametrize('user_password', ['', 'synthetic-secret'])
+def test_encrypted_trailer_after_first_4096_bytes_is_rejected(uploaded_app, user_password):
+    app, client = uploaded_app
+    stream = io.BytesIO()
+    pdf = canvas.Canvas(stream, pageCompression=0)
+    for i in range(300):
+        pdf.drawString(30, 700, 'Synthetic long encrypted document ' + str(i))
+    pdf.save()
+    writer = PdfWriter()
+    writer.append_pages_from_reader(PdfReader(io.BytesIO(stream.getvalue())))
+    writer.encrypt(user_password, owner_password='synthetic-owner')
+    encrypted = io.BytesIO(); writer.write(encrypted)
+    raw = encrypted.getvalue()
+    assert raw.find(b'/Encrypt') > 4096
+    assert PdfReader(io.BytesIO(raw)).is_encrypted
+    response = upload(client, raw)
+    assert response.status_code == 422
+    assert response.json()['error']['code'] == 'ENCRYPTED_PDF'
+    assert not app.state.tasks._tasks
+    assert not list(app.state.artifacts.root.parent.glob('*.pdf'))
+
+
+@pytest.mark.parametrize('fail_first', [False, True])
+def test_upload_busy_rejects_before_reading_and_releases_slot(uploaded_app, monkeypatch, fail_first):
+    import esg_app.report_upload as module
+    app, client = uploaded_app
+    entered, release = Event(), Event()
+    original = module.create_uploaded_task
+    def held(*args):
+        entered.set()
+        assert release.wait(5)
+        if fail_first:
+            raise RuntimeError('synthetic upload failure')
+        return original(*args)
+    monkeypatch.setattr(module, 'create_uploaded_task', held)
+    def unread():
+        raise AssertionError('Busy request body must not be buffered')
+        yield b'not read'
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        first = pool.submit(upload, client)
+        try:
+            assert entered.wait(5)
+            busy = client.post('/reports/upload', headers={'X-User': 'alice'}, content=unread())
+            assert busy.status_code == 429
+            assert busy.json()['error']['code'] == 'UPLOAD_BUSY'
+            assert busy.headers['retry-after'] == '2'
+            # Other routes remain available during the upload.
+            assert client.get('/health').status_code == 200
+        finally:
+            release.set()
+        assert first.result().status_code == (500 if fail_first else 200)
+    monkeypatch.setattr(module, 'create_uploaded_task', original)
+    assert upload(client).status_code == 200
+
+
 def test_upload_rolls_back_file_and_database_on_registration_failure(uploaded_app):
     app, client = uploaded_app
     with app.state.tasks.transaction() as db:
@@ -153,6 +210,7 @@ def test_public_upload_identity_size_and_zero_model_budget(tmp_path):
     app = create_app(Settings(database_path=str(tmp_path / 'public.sqlite3'), public_mode=True,
                               public_origin=ORIGIN, proxy_secret=SECRET))
     client = TestClient(app, base_url=ORIGIN)
+    assert client.request('GET', '/reports/upload', headers=headers(), content=b'x' * 1_100_000).status_code == 413
     assert client.get('/', headers=headers()).status_code == 200
     assert client.get('/reports/new', headers=headers()).status_code == 200
     assert client.post('/reports/upload', headers=headers()).status_code == 403

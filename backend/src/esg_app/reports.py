@@ -84,10 +84,6 @@ class Report:
         }
 
 
-def _looks_encrypted(data: bytes) -> bool:
-    return b"/Encrypt" in data[:4096]
-
-
 def register_report(file_bytes: bytes, metadata: ReportMetadata,
                     storage_dir: Path | str) -> Report:
     """登记报告：校验→哈希→去重→受控保存→探测文字层。"""
@@ -99,8 +95,6 @@ def register_report(file_bytes: bytes, metadata: ReportMetadata,
                           f"report exceeds {MAX_REPORT_BYTES} bytes limit")
     if not file_bytes.startswith(b"%PDF"):
         raise ReportError("CORRUPT_PDF", "missing PDF signature")
-    if _looks_encrypted(file_bytes):
-        raise ReportError("ENCRYPTED_PDF", "encrypted PDF is not supported")
 
     sha = hashlib.sha256(file_bytes).hexdigest()
 
@@ -118,6 +112,12 @@ def register_report(file_bytes: bytes, metadata: ReportMetadata,
     # 用 pdfplumber 打开探测页数与文字层
     try:
         import pdfplumber
+        from pdfminer.pdfdocument import PDFDocument, PDFPasswordIncorrect
+        from pdfminer.pdfparser import PDFParser
+        # Inspect the parsed trailer, including files readable with an empty password.
+        document = PDFDocument(PDFParser(io.BytesIO(file_bytes)))
+        if document.encryption is not None:
+            raise ReportError("ENCRYPTED_PDF", "encrypted PDF is not supported")
         with pdfplumber.open(io.BytesIO(file_bytes)) as pdf:
             page_count = len(pdf.pages)
             # 探测前若干页是否有文字层
@@ -130,6 +130,8 @@ def register_report(file_bytes: bytes, metadata: ReportMetadata,
                     break
     except ReportError:
         raise
+    except PDFPasswordIncorrect:
+        raise ReportError("ENCRYPTED_PDF", "encrypted PDF is not supported") from None
     except Exception as exc:
         raise ReportError("CORRUPT_PDF", f"cannot open PDF: {type(exc).__name__}")
 
