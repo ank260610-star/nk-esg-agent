@@ -78,6 +78,9 @@ class ParseRepository:
             CREATE TABLE IF NOT EXISTS artifact_owner_migrations(
                 artifact_id TEXT PRIMARY KEY, from_owner TEXT, to_owner TEXT,
                 evidence TEXT NOT NULL, sha256 TEXT NOT NULL, migrated_at TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS report_uploads(
+                identity TEXT, key TEXT, request_hash TEXT NOT NULL, response TEXT NOT NULL,
+                PRIMARY KEY(identity,key));
         ''')
         with self.transaction() as db:
             if 'usage' not in {row[1] for row in db.execute('PRAGMA table_info(extraction_attempts)')}:

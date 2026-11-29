@@ -2,7 +2,12 @@
     basic_auth {
         {$ESG_REVIEWER_USER} {$ESG_REVIEWER_PASSWORD_HASH}
     }
-    request_body {
+    @pdf_upload path /reports/upload
+    request_body @pdf_upload {
+        max_size 53MB
+    }
+    @ordinary not path /reports/upload
+    request_body @ordinary {
         max_size 1MB
     }
     reverse_proxy app:8000 {

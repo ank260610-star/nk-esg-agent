@@ -8,6 +8,7 @@
 
 | 模块 | 已实现行为 |
 |---|---|
+| 报告上传 | 正式PDF上传页、用户归属任务创建、持久同键重放、文件与页数校验；上传后进入任务启动分析 |
 | 业务工作台 | 任务与运行状态、指标确认和人工修正、检查项复核、资料不足处置、复核历史 |
 | 证据与计算 | 登记 PDF 的物理页定位、持久解析与检索、六项指标校验、跨年比较、后端确定性评分 |
 | 业务一致性 | SQLite 持久化、任务版本、写入幂等、审计、派生结果与旧导出失效 |
@@ -18,7 +19,7 @@
 
 代码合并不等于部署更新或最终交付验收。部署版本、公网实机验收和真实模型运行证据须分别留档；仓库自动测试不能代替这些记录。新归属逻辑不会自动修复既有导出，旧产物需备份、逐条核对证据、预演后再限定迁移。
 
-最近主线代码验证记录为 **Python 503 passed、30 subtests passed、0 skipped；Node 前端 9/9**，见[预算边界验证记录](docs/validation/budget-unknown-usage-2026-11-29.md)。归属专项 21 项及迁移限制见[导出归属审核记录](docs/validation/export-ownership-2026-11-29.md)。这些是对应代码版本的离线验证结果，不表示运行中的服务已升级。
+当前代码最近验证记录为 **Python 520 passed、30 subtests passed、0 skipped；Node 前端 12/12**，见[上传与分析衔接验证记录](docs/validation/pdf-upload-2026-11-29.md)。归属专项 21 项及迁移限制见[导出归属审核记录](docs/validation/export-ownership-2026-11-29.md)。这些是对应代码版本的离线验证结果，不表示运行中的服务已升级。
 
 ## 本地快速体验
 
@@ -44,7 +45,7 @@ ESG_DATABASE_PATH=/绝对路径/task.sqlite3 \
   --app-dir backend/src --host 127.0.0.1 --port 8000
 ```
 
-浏览器访问 `http://127.0.0.1:8000/?task_id=你的任务ID`。数据库、登记的 PDF 和产物目录需要配套保留；空库不会自动生成真实企业任务。原独立前端演示仍可通过 `esg_app.frontend_demo:app` 启动，其预设分析结果不作为业务验收依据。
+浏览器访问 `http://127.0.0.1:8000/reports/new`，上传PDF并创建任务；也可直接打开 `http://127.0.0.1:8000/?task_id=你的任务ID`。数据库、登记的 PDF 和产物目录需要配套保留；空库不会自动生成真实企业任务。上传本身不调用模型，进入任务后点击“启动分析”才使用已配置的宿主与预算，详见[上传与分析说明](docs/upload-analysis.md)。原独立前端演示仍可通过 `esg_app.frontend_demo:app` 启动，其预设分析结果不作为业务验收依据。
 
 启用真实 Agent 前须另外安装 `.[harness]`，构建插件并准备独立 SDK home/workspace。SDK/runtime 锁定 `0.2.2rc2`；操作步骤见[SDK 接入说明](docs/live-integration.md)，当前预算配置以[共享预算说明](docs/model-budget.md)为准。较早接入文档中的“指标确认未实现”“预算尚未统一”等进度描述属于历史记录，应以本 README 及对应专项验证记录为准。
 
@@ -101,7 +102,7 @@ npm --prefix harness-plugin run check
 npm --prefix harness-plugin run build
 npm --prefix harness-plugin test
 .venv/bin/python -m pytest -q
-node --test tests/test_business_client.mjs tests/test_frontend_data.mjs tests/test_page_submit_recovery.mjs
+node --test tests/test_business_client.mjs tests/test_frontend_data.mjs tests/test_page_submit_recovery.mjs tests/test_report_upload.mjs
 ```
 
 跨语言桥与预算网关测试需允许监听本机回环地址；测试使用合成提供器，不需要真实模型额度。只有本地依赖及运行环境齐全，才能复现全部检查；跳过项、缺失依赖和实机未验收范围应在交付记录中说明。

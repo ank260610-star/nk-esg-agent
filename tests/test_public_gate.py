@@ -86,7 +86,7 @@ def test_model_budget_is_zero_even_for_valid_agent_token(secured):
 def test_rate_limit_survives_app_restart(tmp_path):
     s=Settings(public_mode=True,public_origin=ORIGIN,proxy_secret=SECRET,requests_per_minute=1,database_path=str(tmp_path/'rate.sqlite3'))
     c=TestClient(create_app(s),base_url=ORIGIN)
-    assert c.get('/',headers=headers()).status_code==404
+    assert c.get('/',headers=headers()).status_code==200
     restarted=TestClient(create_app(s),base_url=ORIGIN)
     assert restarted.get('/',headers=headers()).status_code==429
 
