@@ -28,6 +28,7 @@ class AgentRun:
     error: str | None = None
     answer: str | None = None
     revision: int | None = None
+    owner: str | None = None
 
 
 class AgentRunStore:
@@ -60,12 +61,13 @@ class AgentRunStore:
                     (run.run_id, run.task_id, json.dumps(asdict(run))),
                 )
 
-    def start(self, task_id: str, session_id: str) -> AgentRun:
+    def start(self, task_id: str, session_id: str, owner: str | None = None) -> AgentRun:
         run = AgentRun(
             run_id=uuid.uuid4().hex,
             task_id=task_id,
             session_id=session_id,
             status=RunStatus.RUNNING,
+            owner=owner,
         )
         self.save(run)
         return run
@@ -117,7 +119,7 @@ class AgentRunStore:
             return [self.get(run_id) for run_id in ids]
         return [r for r in self._runs.values() if r.task_id == task_id]
 
-    def create_queued(self, task_id: str, session_id: str) -> AgentRun:
+    def create_queued(self, task_id: str, session_id: str, owner: str | None = None) -> AgentRun:
         """先落 queued，再由后台线程推进；防止阻塞 HTTP 事件循环。"""
         import uuid
 
@@ -126,6 +128,7 @@ class AgentRunStore:
             task_id=task_id,
             session_id=session_id,
             status=RunStatus.QUEUED,
+            owner=owner,
         )
         self.save(run)
         return run

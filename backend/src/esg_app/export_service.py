@@ -120,14 +120,21 @@ class ExportService:
                         task_id,
                         current,
                     )
+                # 归属解析与产物数量无关，一次解析即可（避免逐产物重复查库）。
+                if identity.startswith("user:"):
+                    # 用户通过正式导出入口发起：服务端已认证 actor。
+                    resolved_owner = identity
+                else:
+                    # Agent 工具发起：只信服务端令牌→发起人绑定，
+                    # 不接受模型/请求参数指定 owner；无证据落不可下载哨兵。
+                    from .artifact_ownership import resolve_agent_owner
+                    resolved_owner = resolve_agent_owner(db, identity, task_id)
                 for meta in staged._meta.values():
                     destination = root / meta["filename"]
                     Path(meta["_path"]).rename(destination)
                     moved.append(destination)
                     meta["_path"] = str(destination.resolve())
-                    meta["user_identity"] = (
-                        identity if identity.startswith("user:") else "user:local_user"
-                    )
+                    meta["user_identity"] = resolved_owner
                     db.execute(
                         "INSERT INTO artifacts VALUES(?,?,?)",
                         (meta["artifact_id"], task_id, json.dumps(meta)),

@@ -73,6 +73,11 @@ class ParseRepository:
             CREATE TABLE IF NOT EXISTS idempotency(
                 identity TEXT, task_id TEXT, tool TEXT, key TEXT, request_hash TEXT NOT NULL, response TEXT NOT NULL,
                 PRIMARY KEY(identity, task_id, tool, key));
+            CREATE TABLE IF NOT EXISTS agent_token_owners(
+                identity TEXT PRIMARY KEY, owner TEXT NOT NULL, bound_at TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS artifact_owner_migrations(
+                artifact_id TEXT PRIMARY KEY, from_owner TEXT, to_owner TEXT,
+                evidence TEXT NOT NULL, sha256 TEXT NOT NULL, migrated_at TEXT NOT NULL);
         ''')
         with self.transaction() as db:
             if 'usage' not in {row[1] for row in db.execute('PRAGMA table_info(extraction_attempts)')}:

@@ -25,6 +25,13 @@ def make_agent_starter(app, sdk_run=run_agent):
             raise RuntimeError("Bound task is unavailable")
         token = secrets.token_urlsafe(32)
         app.state.tasks.issue_agent_token(task_id, token)
+        # 服务端把令牌绑定到已认证运行发起人；导出归属只信此绑定，不信模型参数。
+        bound_run = app.state.runs.get(run_id)
+        owner = getattr(bound_run, 'owner', None)
+        if owner:
+            from .artifact_ownership import bind_agent_token_owner
+            with app.state.tasks.transaction() as db:
+                bind_agent_token_owner(db, token_identity(token), owner)
         prompt = (
             files("esg_app")
             .joinpath("prompts/esg-agent.md")
