@@ -28,7 +28,7 @@ def test_shared_roles_settle_and_default_reject(tmp_path,monkeypatch):
 def test_timeout_holds_reservation(tmp_path):
     b=ModelBudget(tmp_path/'cost.sqlite3',cap_micro=10000000)
     def fail(*args):raise TimeoutError()
-    with pytest.raises(TimeoutError):completion(payload(),'fake',1,'sdk',budget=b,transport=fail)
+    with pytest.raises(BudgetBlocked):completion(payload(),'fake',1,'sdk',budget=b,transport=fail)
     assert b.snapshot()['reserved_micro']==2_000_800
     with pytest.raises(BudgetBlocked):
         ModelBudget(b.path,cap_micro=10000000).reserve('extractor',1)
@@ -77,7 +77,8 @@ def test_messages_usage_counts_cached_input_and_delta_output(tmp_path):
     p=payload(True);p['messages'][0]['content']=[{'type':'text','text':'synthetic'}]
     def stream(*args):
         return (b'data: {"type":"message_start","message":{"usage":{"input_tokens":10,"cache_read_input_tokens":20}}}\n\n'
-                b'data: {"type":"message_delta","usage":{"output_tokens":5}}\n\n'),'text/event-stream'
+                b'data: {"type":"message_delta","usage":{"output_tokens":5}}\n\n'
+                b'data: {"type":"message_stop"}\n\n'),'text/event-stream'
     completion(p,'fake',1,'sdk',budget=b,transport=stream,protocol='anthropic')
     assert b.snapshot()['charged_micro']==100
 
@@ -123,3 +124,78 @@ def test_oversized_gateway_request_rejected_before_reservation(tmp_path,monkeypa
         assert error.value.code==429
     assert not called
     assert ModelBudget(path,cap_micro=5000000).snapshot()['reserved_micro']==0
+
+
+def sse(*events):
+    return b''.join(b'data: ' + (e.encode() if isinstance(e, str) else json.dumps(e).encode())
+                    + b'\n\n' for e in events)
+
+
+START = {'type': 'message_start', 'message': {'usage': {'input_tokens': 10, 'output_tokens': 0}}}
+DELTA = {'type': 'message_delta', 'usage': {'output_tokens': 5}}
+STOP = {'type': 'message_stop'}
+USAGE = {'usage': {'prompt_tokens': 10, 'completion_tokens': 5}}
+ERROR = {'type': 'error', 'error': {'type': 'overloaded_error', 'message': 'synthetic'}}
+
+
+@pytest.mark.parametrize('protocol,body', [
+    ('anthropic', sse(START)),
+    ('anthropic', sse(START, ERROR)),
+    ('anthropic', sse(START, DELTA)),
+    ('anthropic', sse(START, STOP)),
+    ('anthropic', sse(DELTA, STOP)),
+    ('anthropic', sse(START, DELTA, ERROR, STOP)),
+    ('anthropic', sse(START, DELTA, STOP, ERROR)),
+    ('openai', sse(USAGE)),
+    ('openai', sse(USAGE, ERROR, '[DONE]')),
+    ('openai', sse(USAGE, {'usage': {}}, '[DONE]')),
+    ('openai', sse(USAGE, '[DONE]', ERROR)),
+])
+def test_incomplete_or_error_stream_holds_budget(tmp_path, protocol, body):
+    b = ModelBudget(tmp_path / 'stream.sqlite3', cap_micro=10_000_000)
+    with pytest.raises(BudgetBlocked):
+        completion(payload(True), 'fake', 1, 'sdk', budget=b,
+                   transport=lambda *args: (body, 'text/event-stream'), protocol=protocol)
+    assert b.snapshot()['charged_micro'] == 0
+    assert b.snapshot()['reserved_micro'] == 2_000_800
+    for role in ('sdk', 'extractor'):
+        with pytest.raises(BudgetBlocked):
+            ModelBudget(b.path, cap_micro=10_000_000).reserve(role, 1)
+
+
+@pytest.mark.parametrize('failure', ['timeout', 'json', 'stream'])
+def test_gateway_pause_reaches_host_without_sdk_retry(tmp_path, monkeypatch, failure):
+    from test_review_dispositions import setup
+    from esg_app.agent_host import make_agent_starter
+    from esg_app.run_jobs import RunStatus
+    monkeypatch.setenv('ESG_BUDGET_PATH', str(tmp_path / 'cost.sqlite3'))
+    monkeypatch.setenv('ESG_BUDGET_CAP_MICRO', '10000000')
+    monkeypatch.setenv('DEEPSEEK_API_KEY', 'synthetic-unused')
+    app, _ = setup(tmp_path)
+    run = app.state.runs.start('t', 'same-original-session')
+    calls = []
+    def provider(*args):
+        calls.append(True)
+        if failure == 'timeout':
+            raise TimeoutError('synthetic-secret-must-not-escape')
+        if failure == 'json':
+            return b'not-json', 'application/json'
+        return sse(START, ERROR), 'text/event-stream'
+    def sdk_run(*args, **kwargs):
+        with sdk_gateway('fake', transport=provider) as (url, token):
+            request = Request(url + '/v1/messages', data=json.dumps(payload(True)).encode(),
+                              headers={'x-api-key': token})
+            # No retry: the SDK ends on the first provider failure.
+            urlopen(request)
+    make_agent_starter(app, sdk_run)('t', run.run_id, 'resume', '')
+    paused = app.state.runs.get(run.run_id)
+    assert paused.status == RunStatus.WAITING_BUDGET
+    assert paused.session_id == 'same-original-session'
+    assert calls == [True]
+    with app.state.tasks.transaction() as db:
+        assert db.execute('SELECT COUNT(*) FROM agent_run_claims').fetchone()[0] == 0
+    b = ModelBudget(tmp_path / 'cost.sqlite3', cap_micro=10_000_000)
+    assert b.snapshot()['reserved_micro'] == 2_000_800
+    assert b.snapshot()['charged_micro'] == 0
+    with pytest.raises(BudgetBlocked):
+        b.reserve('extractor', 1)

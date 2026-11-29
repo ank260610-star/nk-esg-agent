@@ -49,7 +49,54 @@ def configured_budget():
                        checkpoint_micro=int(os.environ.get('ESG_BUDGET_CHECKPOINT_MICRO','5000000')))
 
 
+def stream_usage(body, protocol):
+    """Only a normally terminated stream can supply final billable usage."""
+    usage = None
+    started = final_usage = ended = False
+    for line in body.splitlines():
+        if line.startswith(b'event:') and line[6:].strip() == b'error':
+            raise ValueError('Provider stream error')
+        if not line.startswith(b'data:'):
+            continue
+        data = line[5:].strip()
+        if ended:
+            raise ValueError('Data after stream termination')
+        if protocol == 'openai' and data == b'[DONE]':
+            ended = True
+            continue
+        event = json.loads(data)
+        if not isinstance(event, dict) or event.get('type') == 'error' or 'error' in event:
+            raise ValueError('Invalid provider stream event')
+        if protocol == 'anthropic':
+            kind = event.get('type')
+            if kind == 'message_start':
+                if started:
+                    raise ValueError('Repeated message start')
+                started = True
+                initial = event['message']['usage']
+                # Initial output_tokens is provisional, never a final output count.
+                usage = {k: v for k, v in initial.items() if k != 'output_tokens'}
+            elif kind == 'message_delta':
+                if not started:
+                    raise ValueError('Usage before message start')
+                delta = event.get('usage')
+                if delta is not None:
+                    usage['output_tokens'] = delta['output_tokens']
+                    final_usage = True
+            elif kind == 'message_stop':
+                if not started or not final_usage:
+                    raise ValueError('Missing final message usage')
+                ended = True
+        elif event.get('usage') is not None:
+            # Do not replace an invalid final usage object with earlier valid usage.
+            usage = event['usage']
+    if not ended:
+        raise ValueError('Provider stream did not terminate normally')
+    return usage
+
+
 def completion(payload,key,timeout,role, *, budget=None, transport=upstream, protocol="openai"):
+    if protocol not in ('openai', 'anthropic'):raise BudgetBlocked('Unsupported provider protocol')
     if date.today()>PRICE_EXPIRY:raise BudgetBlocked('Price policy expired; recheck official pricing')
     if payload.get('model')not in FLASH_MODELS:raise BudgetBlocked('Model has no verified CNY policy')
     output=payload.get('max_tokens')
@@ -75,16 +122,12 @@ def completion(payload,key,timeout,role, *, budget=None, transport=upstream, pro
         body,ctype=transport(payload,key,timeout)
         usage=None
         if 'event-stream'in ctype:
-            for line in body.splitlines():
-                if line.startswith(b'data:')and line[5:].strip()!=b'[DONE]':
-                    event=json.loads(line[5:])
-                    if protocol == 'anthropic':
-                        usage = {**(usage or {}), **event.get('message',{}).get('usage',{}), **event.get('usage',{})}
-                    else:usage=event.get('usage')or usage
+            usage = stream_usage(body, protocol)
         else:usage=json.loads(body).get('usage')
     except Exception:
         budget.pause()
-        raise
+        # The host must preserve the session even when the SDK stops without retrying.
+        raise BudgetBlocked('Provider response unverified; budget paused for reconciliation') from None
     if isinstance(usage,dict):
         if protocol == 'anthropic':
             values=[usage.get('input_tokens'), usage.get('cache_creation_input_tokens',0), usage.get('cache_read_input_tokens',0)]
