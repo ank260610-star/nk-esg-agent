@@ -563,7 +563,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             review_dispositions=list(disposition_map.values()),
             selected_years=(task_view or {}).get('selected_years'),
         )
+        from .greenwashing import screen_green_claims
+        green_claims = screen_green_claims(insight_evidence, financial_insights, records)
+        claim_evidence_ids = {eid for claim in green_claims['findings'] for eid in claim['evidence_ids']}
+        evidence_by_id.update({ev['evidence_id']: ev for ev in insight_evidence
+                               if ev['evidence_id'] in claim_evidence_ids})
         response = templates.TemplateResponse(request, "index.html", {
+            "green_claims": green_claims,
             "financial_insights": financial_insights,
             "import_pending_audit": [r for r in business.get("source_import_observations", []) if r.get("pending_status") == "pending"],
             "review_dispositions": disposition_map,

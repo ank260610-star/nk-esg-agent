@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import csv
 import hashlib
+import html
 import io
 import json
 import re
@@ -20,6 +21,7 @@ from pathlib import Path
 from typing import Optional
 
 from .financial_insights import build_financial_insights
+from .greenwashing import screen_green_claims
 
 # 只有中段为负号且整体是合法数值时才视为数字（不加引号）。
 _NUMERIC_RE = re.compile(r"^-?(?:\d[\d,]*)?(?:\.\d+)?$")
@@ -151,7 +153,7 @@ class ArtifactStore:
 def _render_markdown(task_id: str, revision: int, records: list[dict],
                      score: dict, checks: list[dict], comparisons: list[dict],
                      evidence: list[dict], rule_version: str,
-                     report_meta: list[dict], financial_insights: dict) -> str:
+                     report_meta: list[dict], financial_insights: dict, green_claims: dict) -> str:
     lines = [
         "# ESG 披露质量分析报告（自建试验规则）",
         "",
@@ -228,7 +230,29 @@ def _render_markdown(task_id: str, revision: int, records: list[dict],
     for material in financial_insights['material_requests']:
         lines.append(f"- {material['title']}（{material['status']}）：{material['purpose']}")
     lines += [f"- {limit}" for limit in financial_insights['limitations']]
-    lines += ["", "## 七、来源与局限", "",
+    lines += ["", "## 七、漂绿风险线索核查", "",
+              f"- {green_claims['summary']}",
+              f"- 分析版本：{green_claims['version']}｜revision：{green_claims['revision']}",
+              f"- 正文证据扫描：{green_claims['coverage']['scanned_sources']}/{green_claims['coverage']['text_sources']}"
+              f"｜候选 {green_claims['coverage']['candidate_count']} 条｜展示 {green_claims['coverage']['displayed_count']} 条"]
+    if any(green_claims['coverage'][key] for key in ('candidate_limit_reached', 'text_truncated', 'display_truncated')):
+        lines.append('- 扫描或展示达到上限，请进一步人工核对未覆盖内容。')
+    for claim in green_claims['findings']:
+        # Report text is untrusted: prevent active HTML, links or image markup in quotes.
+        quote = re.sub(r'([\\`*_[\]{}!#|>])', r'\\\1', html.escape(claim['quote']))
+        lines += ["", f"### {claim['status_label']}", "",
+                  f"- 声明类型：{claim['claim_type_label']}",
+                  f"- 声明：{quote}",
+                  f"- 原文定位：{claim['report_id']}｜PDF第{claim['pdf_page']}页｜{claim['evidence_id']}",
+                  f"- 核查发现：{claim['reason']}",
+                  f"- 替代解释：{claim['alternative_explanation']}",
+                  f"- 下一步：{claim['next_step']}",
+                  f"- 所需材料：{'；'.join(claim['required_materials'])}",
+                  f"- 证据：{'、'.join(claim['evidence_ids'])}",
+                  f"- 比较：{'、'.join(claim['supporting_comparison_ids']) or '尚未对应有效比较'}",
+                  '- 状态：待人工核查，不作漂绿认定。']
+    lines += [f'- {limit}' for limit in green_claims['limitations']]
+    lines += ["", "## 八、来源与局限", "",
               "- 来源：登记报告的 PDF 证据（页码见证据登记），规则来源多为待核实的定位线索。",
               "- 局限：解析失败≠未披露；unknown 不计 0 分；N/A 仅人工确认后生效；"
               "单一报告样本不代表行业普遍情况。", ""]
@@ -283,6 +307,7 @@ def build_export_bundle(task_id: str, expected_revision: int, current_revision: 
         records, comparisons, checks, evidence, current_revision,
         review_dispositions=review_dispositions, selected_years=selected_years,
     )
+    green_claims = screen_green_claims(evidence, financial_insights, records)
     json_payload = {
         "task_id": task_id,
         "revision": current_revision,
@@ -302,6 +327,7 @@ def build_export_bundle(task_id: str, expected_revision: int, current_revision: 
         ],
         "financial_impact": "条件性线索，未输出投资建议或合规结论",
         "financial_insights": financial_insights,
+        "green_claims": green_claims,
         "limitations": ["解析失败不等于未披露", "unknown 不计 0 分",
                         "N/A 须人工确认", "单一样本不代表行业"],
     }
@@ -313,7 +339,7 @@ def build_export_bundle(task_id: str, expected_revision: int, current_revision: 
     contents = [
         ("markdown", "text/markdown", "md",
          _render_markdown(task_id, current_revision, records, score, checks,
-                          comparisons, evidence, rule_version, report_meta, financial_insights) + "\n".join(disposition_lines)),
+                          comparisons, evidence, rule_version, report_meta, financial_insights, green_claims) + "\n".join(disposition_lines)),
         ("csv", "text/csv", "csv", _render_csv(records, review_dispositions)),
         ("json", "application/json", "json",
          json.dumps(json_payload, ensure_ascii=False, indent=2, default=str)),

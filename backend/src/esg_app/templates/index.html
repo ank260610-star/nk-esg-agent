@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>澄境 · 环境披露业务工作台</title>
-<link rel="stylesheet" href="/static/business.css?v=financial-1"><script type="module" src="/static/js/business.js?v=save-lifecycle-1"></script>
+<link rel="stylesheet" href="/static/business.css?v=green-claims-1"><script type="module" src="/static/js/business.js?v=save-lifecycle-1"></script>
 </head>
 <body>
 <a class="skip" href="#metrics">跳到指标与证据</a>
@@ -62,6 +62,17 @@
     {% for eid in a.evidence_ids %}{% set ev = evidence_by_id.get(eid) %}{% if ev and ev.viewer_url %}<a class="evidence-link" data-evidence="{{ eid }}" href="{{ ev.viewer_url }}" target="_blank" rel="noopener">{{ eid }} · PDF p{{ ev.pdf_page }}</a>{% endif %}{% endfor %}</details>{% endfor %}
     <details class="insight-action"><summary>补充资料与判断限制</summary><ul>{% for m in financial_insights.material_requests %}<li><strong>{{ m.title }}</strong> · {{ m.status }}<p>{{ m.purpose }}</p></li>{% endfor %}</ul>{% for limit in financial_insights.limitations %}<p class="muted">{{ limit }}</p>{% endfor %}</details>
     <small>随当前任务版本生成 · revision {{ financial_insights.revision }} · {{ financial_insights.version }}</small>
+  </section>
+  <section class="insight-card" aria-labelledby="green-claims-heading">
+    <h2 id="green-claims-heading">漂绿风险线索核查</h2><p>{{ green_claims.summary }}</p>
+    <p class="muted">正文证据扫描 {{ green_claims.coverage.scanned_sources }}/{{ green_claims.coverage.text_sources }} · 候选 {{ green_claims.coverage.candidate_count }} 条 · 展示 {{ green_claims.coverage.displayed_count }} 条。候选声明均待人工核查，不作漂绿认定。</p>
+    {% if green_claims.coverage.candidate_limit_reached or green_claims.coverage.text_truncated or green_claims.coverage.display_truncated %}<p class="warn">扫描或展示达到上限，请进一步人工核对未覆盖内容。</p>{% endif %}
+    {% for c in green_claims.findings %}<details class="insight-action" {% if c.status == 'potential_inconsistency' %}open{% endif %}><summary>{{ c.status_label }}</summary>
+    <h3>{{ c.claim_type_label }} · 候选</h3><blockquote class="claim-quote">{{ c.quote }}</blockquote><p class="muted">{{ c.report_id }} · PDF物理页 {{ c.pdf_page }}{% if c.context_truncated %} · 长段落仅展示节选，需查看完整上下文{% endif %}</p>
+    <p><strong>核查发现：</strong>{{ c.reason }}</p><p>替代解释：{{ c.alternative_explanation }}</p><p><strong>下一步：</strong>{{ c.next_step }}</p><p class="muted">所需材料：{{ c.required_materials|join('；') }}</p>
+    {% for eid in c.evidence_ids %}{% set ev = evidence_by_id.get(eid) %}{% if ev and ev.viewer_url %}<a class="evidence-link" data-evidence="{{ eid }}" href="{{ ev.viewer_url }}" target="_blank" rel="noopener">{{ eid }} · PDF p{{ ev.pdf_page }}</a>{% endif %}{% endfor %}</details>{% endfor %}
+    <details class="insight-action"><summary>筛查范围与限制</summary>{% for limit in green_claims.limitations %}<p class="muted">{{ limit }}</p>{% endfor %}</details>
+    <small>随当前任务版本生成 · revision {{ green_claims.revision }} · {{ green_claims.version }}</small>
   </section>
   <section class="run-card" aria-label="运行状态">
     <div><h3>智能体运行</h3><span class="status">{{ run_status|status_label if run_status else '尚未运行' }}</span></div>
