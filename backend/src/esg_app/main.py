@@ -544,7 +544,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 task_view['stage'] = 'metrics'
             elif parsed:
                 task_view['stage'] = 'parsed'
-        referenced = {eid for item in [*records, *checks] for eid in item.get('evidence_ids', [])}
+        insight_evidence = list(evidence_by_id.values())
+        referenced = {eid for item in [*records, *checks, *comparisons] for eid in item.get('evidence_ids', [])}
         for eid, ev in list(evidence_by_id.items()):
             if eid in referenced:
                 referenced.update(ev.get('linked_evidence_ids', []))
@@ -555,7 +556,21 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         with app.state.tasks.transaction() as db:
             disposition_state = read_business(db, task_id) if task_id else dict(records=[], checks=[])
         disposition_map = {(d['target_type'], d['target_id']): d for d in visible_dispositions(disposition_state)}
+        from .financial_insights import build_financial_insights
+        financial_insights = build_financial_insights(
+            records, comparisons, checks, insight_evidence,
+            task_view['revision'] if task_view else 0,
+            review_dispositions=list(disposition_map.values()),
+            selected_years=(task_view or {}).get('selected_years'),
+        )
+        from .greenwashing import screen_green_claims
+        green_claims = screen_green_claims(insight_evidence, financial_insights, records)
+        claim_evidence_ids = {eid for claim in green_claims['findings'] for eid in claim['evidence_ids']}
+        evidence_by_id.update({ev['evidence_id']: ev for ev in insight_evidence
+                               if ev['evidence_id'] in claim_evidence_ids})
         response = templates.TemplateResponse(request, "index.html", {
+            "green_claims": green_claims,
+            "financial_insights": financial_insights,
             "import_pending_audit": [r for r in business.get("source_import_observations", []) if r.get("pending_status") == "pending"],
             "review_dispositions": disposition_map,
             "task": task_view,
