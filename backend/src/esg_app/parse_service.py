@@ -241,6 +241,7 @@ class ParseService:
                     for item in state[kind]:
                         item['is_current'] = False
                 state.pop('score', None)
+                state.pop('target_selection', None)
                 state.pop('extraction_cache', None)
                 save_business(db, task_id, state)
             revision += int(changed)

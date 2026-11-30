@@ -297,7 +297,7 @@ def build_export_bundle(task_id: str, expected_revision: int, current_revision: 
                         comparisons: list[dict], evidence: list[dict],
                         rule_version: str, report_meta: list[dict],
                         store: ArtifactStore, review_dispositions: list[dict] | None = None,
-                        selected_years: list[int] | None = None) -> dict:
+                        selected_years: list[int] | None = None, target_selection: dict | None = None) -> dict:
     """生成三格式同版本产物；revision 不符则拒绝（409）。"""
     if expected_revision != current_revision:
         raise ExportError("REVISION_CONFLICT",
@@ -314,6 +314,7 @@ def build_export_bundle(task_id: str, expected_revision: int, current_revision: 
         "rule_version": rule_version,
         "experimental": True,
         "review_dispositions": review_dispositions,
+        "target_selection": target_selection,
         "reports": report_meta,
         "metrics": records,
         "comparisons": comparisons,
@@ -336,10 +337,17 @@ def build_export_bundle(task_id: str, expected_revision: int, current_revision: 
         for field in ['target_type', 'target_id', 'decision', 'reason', 'search_scope', 'missing_material', 'limitations', 'actor', 'at', 'revision', 'needs_recheck', 'source_target_id', 'resolution_evidence_ids']:
             if field in item:
                 disposition_lines.append(f"- {field}: {item[field]}")
+    target_lines = ["", "## 用户选定的核心碳目标", ""]
+    if target_selection:
+        target_lines += [target_selection['quote'], f"- 目标标识：{target_selection['candidate_id']}",
+            f"- 来源：{target_selection['report_id']}，PDF物理页 {target_selection['pdf_page']}",
+            f"- 选定人：{target_selection['actor']}；选定不等于目标检查已满足。"]
+    else:
+        target_lines += ['尚未由用户选定；目标检查保留未知，不自动选择。']
     contents = [
         ("markdown", "text/markdown", "md",
          _render_markdown(task_id, current_revision, records, score, checks,
-                          comparisons, evidence, rule_version, report_meta, financial_insights, green_claims) + "\n".join(disposition_lines)),
+                          comparisons, evidence, rule_version, report_meta, financial_insights, green_claims) + "\n".join(disposition_lines + target_lines)),
         ("csv", "text/csv", "csv", _render_csv(records, review_dispositions)),
         ("json", "application/json", "json",
          json.dumps(json_payload, ensure_ascii=False, indent=2, default=str)),

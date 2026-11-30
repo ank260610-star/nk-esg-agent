@@ -97,6 +97,7 @@ class ExportService:
                 staged,
                 review_dispositions=visible_dispositions(state),
                 selected_years=task.get('task', {}).get('selected_years', task.get('selected_years')),
+                target_selection=state.get('target_selection'),
             )
             response = envelope(task_id, revision, bundle)
             if not validate("export_analysis_output", response):

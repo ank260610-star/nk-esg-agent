@@ -141,10 +141,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             state = read_business(db, task_id)
             revision, data = app.state.write_service.auth(db, task_id, token)
             parsed = {rid:(digest,version,json.loads(summary)) for rid,digest,version,summary in db.execute('SELECT report_id,hash,version,summary FROM task_parses WHERE task_id=?',(task_id,))}
+            from .target_selection import catalogue
+            target_candidates = catalogue(db, task_id)
             exported = any(json.loads(raw)['revision']==revision for (raw,) in db.execute('SELECT metadata FROM artifacts WHERE task_id=?',(task_id,)))
-        data.update(metrics=state['records'], checks=state['checks'], comparisons=state['comparisons'],
-                    extraction_runs=state['runs'], issues=state['issues'], score=state.get('score') if state.get('score', {}).get('revision') == revision else None,
+        from .review_dispositions import effective_checks
+        checks = effective_checks(state, state['checks'])
+        score = state.get('score') if state.get('score', {}).get('revision') == revision and checks == state['checks'] else None
+        data.update(metrics=state['records'], checks=checks, comparisons=state['comparisons'],
+                    extraction_runs=state['runs'], issues=state['issues'], score=score,
                     review_url=f'/tasks/{task_id}/review')
+        data['target_selection'] = state.get('target_selection')
+        data['target_candidates'] = target_candidates
         if isinstance(data.get('task'), dict):
             data['task']['revision'] = revision
             if exported:
@@ -162,7 +169,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 digest,version,summary = parsed[report['report_id']]
                 report.update(sha256=digest,parser_version=version,page_count=summary['page_count'],status=summary['status'],issues=summary['issues'])
         # Host registration may contain private fields; expose only the domain result.
-        data = {k: v for k, v in data.items() if k in ('task', 'reports', 'metrics', 'checks', 'comparisons', 'score', 'issues', 'review_url', 'extraction_runs')}
+        data = {k: v for k, v in data.items() if k in ('task', 'reports', 'metrics', 'checks', 'comparisons', 'score', 'issues', 'review_url', 'extraction_runs', 'target_selection', 'target_candidates')}
         if not validate('TaskResults', data):
             return JSONResponse(status_code=422, content={**error_envelope('INVALID_STATE', 'Task metadata is incomplete; host registration is required'), 'task_id': task_id, 'revision': revision})
         return envelope(task_id, revision, data)
@@ -388,6 +395,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 else:
                     rstore._tasks[task_id]["revision"] = revision
                 business = read_business(db, task_id)
+                if cmd.check_id and cmd.check_id.startswith('T'):
+                    from dataclasses import replace
+                    selected = (business.get('target_selection') or {}).get('candidate_id')
+                    if (not selected and cmd.action != 'set_na' and cmd.new_status != 'unknown') or (cmd.target_key is not None and cmd.target_key != selected):
+                        raise ReviewError('TARGET_REQUIRED','请先通过目标选择对话选定核心目标，再逐项复核。')
+                    cmd = replace(cmd, target_key=selected)
                 rstore._events[task_id] = business.get('review', {}).get('events', [])
                 business.pop('score', None)
                 for check in business['checks']:
@@ -568,6 +581,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         claim_evidence_ids = {eid for claim in green_claims['findings'] for eid in claim['evidence_ids']}
         evidence_by_id.update({ev['evidence_id']: ev for ev in insight_evidence
                                if ev['evidence_id'] in claim_evidence_ids})
+        from .target_selection import catalogue
+        with store.transaction() as db:
+            target_candidates = catalogue(db, task_id) if task_id else []
         response = templates.TemplateResponse(request, "index.html", {
             "green_claims": green_claims,
             "financial_insights": financial_insights,
@@ -589,6 +605,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "rule_titles": {c['check_id']: c['title'] for c in app.state.rulebook['checks']},
             "runner_available": app.state.agent_starter is not None,
             "public_mode": settings.public_mode,
+            "target_candidates": target_candidates,
+            "target_selection": business.get('target_selection'),
+            "target_selection_events": business.get('target_selection_events', []),
             "issues": business.get('issues', []),
         })
         # 本地单用户原型：访问页面即建立会话 cookie，浏览器表单无需手写 header
@@ -719,6 +738,38 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 return {}
         form = await request.form()
         return dict(form)
+
+    @app.get('/tasks/{task_id}/target-selection')
+    def get_target_selection(task_id: str, request: Request,
+                             x_user: str | None = Header(default=None), x_agent_token: str | None = Header(default=None)):
+        denied = require_user_session(x_user, x_agent_token, request)
+        if denied:
+            return denied
+        from .target_selection import catalogue
+        from .review_dispositions import can_review
+        with app.state.tasks.transaction() as db:
+            row = db.execute('SELECT revision,results FROM tasks WHERE task_id=?',(task_id,)).fetchone()
+            if not row:
+                return JSONResponse(status_code=404,content=error_envelope('NOT_FOUND','Task not found'))
+            if not can_review(json.loads(row[1]),x_user or request.cookies.get('esg_user')):
+                return JSONResponse(status_code=403,content=error_envelope('FORBIDDEN','Task belongs to another user'))
+            state = read_business(db,task_id)
+            return envelope(task_id,row[0],dict(candidates=catalogue(db,task_id),selection=state.get('target_selection'),history=state.get('target_selection_events',[])))
+
+    @app.post('/tasks/{task_id}/target-selection')
+    async def select_target(task_id: str, request: Request,
+                            x_user: str | None = Header(default=None), x_agent_token: str | None = Header(default=None)):
+        denied = require_user_session(x_user,x_agent_token,request)
+        if denied:
+            return denied
+        from .target_selection import dialogue
+        body = await _read_submission(request)
+        try:
+            return dialogue(app,task_id,x_user or request.cookies.get('esg_user'),request.headers.get('idempotency-key'),body)
+        except ParseError as exc:
+            return JSONResponse(status_code=exc.status,content=exc.payload)
+        except Exception:
+            return JSONResponse(status_code=500,content=error_envelope('INTERNAL_ERROR','目标选择结果待核对，请保留原请求并同键重试。',True))
 
     @app.post("/tasks/{task_id}/metric-reviews")
     async def metric_review_route(task_id: str, request: Request,

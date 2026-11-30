@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>澄境 · 环境披露业务工作台</title>
-<link rel="stylesheet" href="/static/business.css?v=workspace-layout-1"><script type="module" src="/static/js/business.js?v=save-lifecycle-1"></script>
+<link rel="stylesheet" href="/static/business.css?v=workspace-layout-1"><script type="module" src="/static/js/business.js?v=target-dialogue-1"></script>
 </head>
 <body>
 <a class="skip" href="#metrics">跳到指标与证据</a>
@@ -132,6 +132,19 @@
     <small>随当前任务版本生成 · revision {{ green_claims.revision }} · {{ green_claims.version }}</small>
   </section>
   <section id="questions" role="tabpanel" aria-labelledby="questions-tab">
+    <section class="panel" id="target-selection">
+      <h3>核心碳目标 · 选择对话</h3>
+      <p>候选来自当前报告原文，可能在多页重复，并非全部目标。请先核对证据，再输入明确编号；不调用模型，也不会修改全局提示词。</p>
+      {% if target_selection %}<p class="ok">当前任务已选定：{{ target_selection.quote }}</p><p>选定人：{{ target_selection.actor }} · PDF物理页 {{ target_selection.pdf_page }}。选定不等于 T01—T04 已满足。</p>{% else %}<p class="warn">尚未选定核心目标，T01—T04 保留未知。</p>{% endif %}
+      <ol>{% for candidate in target_candidates %}<li><p><strong>目标{{ loop.index }}</strong> · PDF物理页 {{ candidate.pdf_page }}</p><blockquote>{{ candidate.quote }}</blockquote><a href="/api/reports/{{ candidate.report_id|urlencode }}/pdf#page={{ candidate.pdf_page }}" target="_blank" rel="noopener">查看目标原文</a></li>{% else %}<li>没有匹配的候选线索。请先解析报告或人工核对目标原文；不能据此断定报告没有目标。</li>{% endfor %}</ol>
+      <form data-operation="target" data-draft="target-dialogue" action="/tasks/{{ task.task_id|urlencode }}/target-selection" method="post">
+        <input type="hidden" name="expected_revision" value="{{ task.revision }}">
+        <label>选择消息<textarea name="message" maxlength="200" required placeholder="例如：选择目标1"></textarea></label>
+        <button type="submit" {% if busy or not target_candidates %}disabled{% endif %}>保存本次选择</button>
+      </form>
+      <p class="muted">支持“选择目标1”“选定目标2”等明确编号。切换目标后相关检查重新待核查，旧导出过期；年份、分母或进展缺证据时仍保持未知。</p>
+      {% if target_selection_events %}<details><summary>目标选择历史</summary>{% for event in target_selection_events %}<p>{{ event.at }} · {{ event.actor }} · {{ event.message }} · revision {{ event.revision }}</p>{% endfor %}</details>{% endif %}
+    </section>
     <h3>向当前任务提问</h3><form data-operation="run" data-draft="question" action="/tasks/{{ task.task_id|urlencode }}/agent-runs" method="post"><input type="hidden" name="mode" value="question"><input type="hidden" name="expected_revision" value="{{ task.revision }}"><label>问题<textarea name="question" maxlength="4000" required placeholder="询问指标、评分或原文依据"></textarea></label><button type="submit" {% if busy or not runner_available %}disabled{% endif %}>发送问题</button></form>
     <h3>运行记录与实际回答</h3>{% for run in runs %}<article class="run-history"><h4>{{ run.status.value|status_label }}</h4><small>{{ run.run_id }} · revision {{ run.revision|present }}</small>{% if run.answer %}<pre>{{ run.answer }}</pre>{% endif %}{% if run.error %}<p class="warn">{{ run.error }}</p>{% endif %}</article>{% else %}<p>暂无运行记录。不提供预设回答。</p>{% endfor %}
   </section>

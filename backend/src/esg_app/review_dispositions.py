@@ -100,6 +100,10 @@ def restricted_check_ids(state):
 
 def effective_checks(state, checks):
     blocked = restricted_check_ids(state)
+    selected = (state.get('target_selection') or {}).get('candidate_id')
+    blocked |= {c['check_id'] for c in checks if c['check_id'].startswith('T')
+                and not (c.get('status') == 'not_applicable' and c.get('origin') == 'manual' and c.get('review_state') == 'confirmed')
+                and (not selected or c.get('target_key') != selected)}
     return [dict(c, status='unknown', review_state='unreviewed') if c['check_id'] in blocked else c
             for c in checks]
 

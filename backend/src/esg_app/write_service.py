@@ -544,6 +544,12 @@ class WriteService:
                         "INVALID_INPUT", 422, "Duplicate check IDs", task_id, revision
                     )
                 for c in args["checks"]:
+                    if c['check_id'].startswith('T'):
+                        selected = (state.get('target_selection') or {}).get('candidate_id')
+                        if (not selected and (c['status'] != 'unknown' or c.get('target_key') is not None)) or (selected and c.get('target_key') != selected):
+                            self.fail('INVALID_STATE',422,'Target checks must use the current user-selected target; without selection retain unknown and null target_key',task_id,revision)
+                        if selected and c['status'] != 'unknown' and not set(c['evidence_ids']) & set(state['target_selection']['evidence_ids']):
+                            self.fail('INVALID_INPUT',422,'A known target judgement must cite the selected target evidence as well as any additional supporting evidence',task_id,revision)
                     if not set(c["evidence_ids"]) <= evidence_ids:
                         self.fail(
                             "FOREIGN_EVIDENCE",

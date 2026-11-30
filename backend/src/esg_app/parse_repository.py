@@ -155,7 +155,11 @@ class ParseRepository:
 
 def read_business(db, task_id):
     row = db.execute('SELECT data FROM business_state WHERE task_id=?', (task_id,)).fetchone()
-    return json.loads(row[0]) if row else dict(records=[], comparisons=[], checks=[], runs=[], issues=[])
+    state = json.loads(row[0]) if row else dict(records=[], comparisons=[], checks=[], runs=[], issues=[])
+    if state.get('target_selection'):
+        from .target_selection import current_selection
+        state['target_selection'] = current_selection(db, task_id, state)
+    return state
 
 
 def save_business(db, task_id, data):

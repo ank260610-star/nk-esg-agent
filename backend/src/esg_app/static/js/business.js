@@ -85,7 +85,7 @@ document.addEventListener('input',event=>{if(event.target.closest('form[data-dra
 document.addEventListener('change',event=>{if(event.target.closest('form[data-draft]')){saveDrafts();syncEditors();}});
 document.addEventListener('submit',async event=>{
   const form=event.target.closest('form[data-operation]');if(!form)return;event.preventDefault();
-  if(pending||stale||unresolved){notify(unresolved?'上次指标提交结果尚未确定，请先核对原请求结果。':'请先刷新当前任务状态，再核对并提交。',true);return;}
+  if(pending||stale||unresolved){notify(unresolved?'上次写入结果尚未确定，请先核对原请求结果。':'请先刷新当前任务状态，再核对并提交。',true);return;}
   const fields=new FormData(form);let body=Object.fromEntries(fields);body.expected_revision=Number(body.expected_revision);
   if(body.resolution_evidence_ids!==undefined)body.resolution_evidence_ids=body.resolution_evidence_ids.split(/[\s,，]+/).filter(Boolean);
   if(form.dataset.operation==='metric'){
@@ -94,13 +94,14 @@ document.addEventListener('submit',async event=>{
   }
   if(body.reason!==undefined&&!body.reason.trim()){notify('请填写复核理由。',true);return;}
   if(body.question!==undefined&&!body.question.trim()){notify('请输入问题。',true);return;}
+  if(body.message!==undefined&&!body.message.trim()){notify('请输入明确的目标编号，例如：选择目标1。',true);return;}
   const writeButtons=[...root().querySelectorAll('form[data-operation] button[type=submit]')].map(button=>({button,disabled:button.disabled}));
   saveDrafts();pending=true;clearPoll();disableWrites();
   const operation=form.dataset.operation,draft=form.dataset.draft,task=root().dataset.taskId;
   let confirmed=false;
   try{
     const headers={'Content-Type':'application/json'};
-    if(operation==='export'||operation==='metric'){const fingerprint=JSON.stringify(body);if(keys.get(draft)?.body!==fingerprint)keys.set(draft,{id:crypto.randomUUID(),body:fingerprint});headers['Idempotency-Key']=keys.get(draft).id;}
+    if(['export','metric','target'].includes(operation)){const fingerprint=JSON.stringify(body);if(keys.get(draft)?.body!==fingerprint)keys.set(draft,{id:crypto.randomUUID(),body:fingerprint});headers['Idempotency-Key']=keys.get(draft).id;}
     const {data,payload}=await request(form.getAttribute('action'),{method:'POST',headers,body:JSON.stringify(body)});
     if(operation==='run'){
       if(typeof data.run_id!=='string')throw new RequestError('未取得运行ID，请刷新核对。','INVALID_RESPONSE',true);
@@ -110,10 +111,10 @@ document.addEventListener('submit',async event=>{
     }else{
       const revision=revisionFrom(data,payload);confirmed=true;keys.delete(draft);drafts.delete(draft);
       const loaded=await refresh({preserve:false,expected:revision});restoreDrafts();
-      if(loaded)notify(operation==='metric'?'指标复核已保存，已刷新记录、检查和旧导出的过期状态。':['review','disposition'].includes(operation)?`人工核查已保存，当前revision ${root().dataset.revision}，已刷新评分和导出状态。`:'服务端导出已生成，请在右侧下载。');
+      if(loaded)notify(operation==='target'?'核心碳目标已保存；T01—T04仍需逐项核查，旧导出已标记过期。':operation==='metric'?'指标复核已保存，已刷新记录、检查和旧导出的过期状态。':['review','disposition'].includes(operation)?`人工核查已保存，当前revision ${root().dataset.revision}，已刷新评分和导出状态。`:'服务端导出已生成，请在右侧下载。');
     }
   }catch(error){
-    if(operation==='metric'&&error.uncertain&&!confirmed){unresolved={task,draft,url:form.getAttribute('action'),body:JSON.stringify(body),key:keys.get(draft).id};retryButton.hidden=false;}
+    if(['metric','target'].includes(operation)&&error.uncertain&&!confirmed){unresolved={task,draft,url:form.getAttribute('action'),body:JSON.stringify(body),key:keys.get(draft).id};retryButton.hidden=false;}
     if(!error.uncertain)keys.delete(draft);
     if(error.code==='REVISION_CONFLICT'||error.code==='RUN_BUSY'||error.uncertain){stale=true;}
     notify(confirmed?`服务端已受理，但页面刷新未完成。请刷新核对，勿重复提交。${error.message}`:error.message,true);

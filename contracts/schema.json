@@ -2715,6 +2715,23 @@
           },
           "minItems": 0,
           "maxItems": 100
+        },
+        "target_selection": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TargetSelection"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "target_candidates": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TargetCandidate"
+          },
+          "maxItems": 20
         }
       },
       "required": [
@@ -4025,6 +4042,94 @@
             }
           ]
         }
+      ]
+    },
+    "TargetCandidate": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "candidate_id": {
+          "type": "string",
+          "pattern": "^target_[a-f0-9]{24}$"
+        },
+        "report_id": {
+          "type": "string"
+        },
+        "evidence_ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "maxItems": 1
+        },
+        "pdf_page": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "quote": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 800
+        }
+      },
+      "required": [
+        "candidate_id",
+        "report_id",
+        "evidence_ids",
+        "pdf_page",
+        "quote"
+      ]
+    },
+    "TargetSelection": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "candidate_id": {
+          "type": "string",
+          "pattern": "^target_[a-f0-9]{24}$"
+        },
+        "report_id": {
+          "type": "string"
+        },
+        "evidence_ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "maxItems": 1
+        },
+        "pdf_page": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "quote": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 800
+        },
+        "actor": {
+          "type": "string",
+          "minLength": 1
+        },
+        "selected_at": {
+          "type": "string"
+        },
+        "source_fingerprint": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        }
+      },
+      "required": [
+        "candidate_id",
+        "report_id",
+        "evidence_ids",
+        "pdf_page",
+        "quote",
+        "actor",
+        "selected_at",
+        "source_fingerprint"
       ]
     }
   }

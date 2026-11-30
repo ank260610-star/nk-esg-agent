@@ -190,7 +190,7 @@
       "partial_anchor": "至少一个子条件满足，其余已确认不满足。",
       "not_met_anchor": "有正面证据确认全部不满足，或人工确认未披露。",
       "unknown_anchor": "目标基准证据不足；存在多个冲突目标时不任选最有利项，置 unknown。",
-      "applicability": "目标由用户选择，默认最新报告首个 Scope1+2 量化目标；无目标不自动 N/A。",
+      "applicability": "目标须由用户显式选择并保存；未选定时保留 unknown，不自动选首个；无目标不自动 N/A。",
       "source_refs": [{"title": "项目自建试验规则；具体标准条款未核实", "verification_status": "unverified", "locator": null}]
     },
     {
