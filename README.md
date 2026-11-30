@@ -19,7 +19,7 @@
 
 代码合并不等于部署更新或最终交付验收。部署版本、公网实机验收和真实模型运行证据须分别留档；仓库自动测试不能代替这些记录。新归属逻辑不会自动修复既有导出，旧产物需备份、逐条核对证据、预演后再限定迁移。
 
-当前代码最近验证记录为 **Python 524 passed、30 subtests passed、0 skipped；Node 前端 14/14**，见[上传与分析衔接验证记录](docs/validation/pdf-upload-2026-11-29.md)。归属专项 21 项及迁移限制见[导出归属审核记录](docs/validation/export-ownership-2026-11-29.md)。这些是对应代码版本的离线验证结果，不表示运行中的服务已升级。
+当前代码最近验证记录为 **Python 629 passed、30 subtests passed、0 skipped；Node 前端 17/17**，见[核心碳目标选择验证记录](docs/validation/target-selection-2026-11-30.md)。上传与分析衔接的历史验证见[原记录](docs/validation/pdf-upload-2026-11-29.md)。归属专项 21 项及迁移限制见[导出归属审核记录](docs/validation/export-ownership-2026-11-29.md)。这些是对应代码版本的离线验证结果，不表示运行中的服务已升级。
 
 ## 本地快速体验
 
@@ -110,6 +110,8 @@ node --test tests/test_business_client.mjs tests/test_frontend_data.mjs tests/te
 Codex 固定使用 `codex` 分支，向 `main` 提交 PR；合并后继续复用该分支。修改前检查分支与工作区，保留队友改动；提交前审核完整 PR 差异与受影响模块，并运行必要验证。需求与协作入口见[项目需求](项目需求文档.md)、[协作约定](docs/COLLABORATION.md)和[接口说明](contracts/README.md)。
 
 ## 评价与资料边界
+
+[核心碳目标选择对话](docs/target-selection.md)会列出当前PDF的原文候选，由用户明确选择后保存到当前任务；智能体提示词及T01—T04使用同一选择。候选是规则线索，可能遗漏或重复，需核对原件；不自动选目标、不把选定等同于检查已满足。
 
 业务工作台现增加企业判断与金融研究建议：从有效、人工确认且可比的环境指标生成趋势说明、条件性金融影响、具体核查动作与补充资料清单，Markdown/JSON 同步导出。披露分不用于推断绿色程度；年报财务字段、项目收益及同行基准尚未结构化接入，转型潜力保留待验证状态。详见[企业判断与金融研究建议](docs/financial-insights.md)。
 

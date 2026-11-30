@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>澄境 · 环境披露业务工作台</title>
-<link rel="stylesheet" href="/static/business.css?v=green-claims-1"><script type="module" src="/static/js/business.js?v=save-lifecycle-1"></script>
+<link rel="stylesheet" href="/static/business.css?v=review-groups-1"><link rel="stylesheet" href="/static/workspace.css?v=upload-dialog-1"><script type="module" src="/static/js/business.js?v=glass-1"></script>
+<script type="module" src="/static/js/report-upload.js?v=dialog-1"></script>
 </head>
 <body>
 <a class="skip" href="#metrics">跳到指标与证据</a>
@@ -11,7 +12,7 @@
 <div id="feedback" role="status" aria-live="polite" hidden></div>
 <div id="business-root" data-task-id="{{ task.task_id if task else '' }}" data-revision="{{ task.revision if task else '' }}">
 {% if not task %}
-<main class="empty panel"><h1>报告导入与任务</h1><p>当前没有任务可供查看。上传企业 PDF 并选择指标年度，创建属于当前用户的分析任务。</p><a href="/reports/new">上传 PDF，创建任务</a><p>资料不足时保留未知项，展示证据覆盖率、参考分及区间，不强行生成最终分。</p></main>
+<main class="empty panel"><h1>报告导入与任务</h1><p>当前没有任务可供查看。上传企业 PDF 并选择指标年度，创建属于当前用户的分析任务。</p><a class="upload-entry" href="/reports/new" data-upload-open aria-haspopup="dialog" aria-controls="upload-dialog">上传 PDF，创建任务</a><p>资料不足时保留未知项，展示证据覆盖率、参考分及区间，不强行生成最终分。</p></main>
 {% else %}
 {% set latest = runs[0] if runs else none %}
 {% set run_status = latest.status.value if latest else '' %}
@@ -33,47 +34,32 @@
 <button type="submit" {% if busy %}disabled{% endif %}>保存人工核查处置</button></form></details>
 {% endmacro %}
 <div class="workspace" data-run-id="{{ latest.run_id if latest else '' }}" data-run-status="{{ run_status }}">
-<aside class="sidebar">
-  <div class="section-label">WORKSPACE</div><h1>报告与任务</h1>
-  <div class="task-id">{{ task.task_id }}</div>
-  <dl><dt>当前版本</dt><dd>revision {{ task.revision }}</dd><dt>业务阶段</dt><dd>{{ task.stage }}</dd><dt>企业ID</dt><dd>{{ task.company_id|present }}</dd><dt>选定指标年度</dt><dd>{{ task.selected_years|join('、') or '待补齐' }}</dd></dl>
+<aside class="sidebar" aria-label="报告与分析导航">
+  <div class="sidebar-heading"><div class="sidebar-caption"><div class="section-label">WORKSPACE</div><h1>报告与任务</h1></div>
+    <button type="button" class="sidebar-toggle" data-sidebar-toggle aria-controls="sidebar-content" aria-expanded="true" aria-label="收起报告侧栏" title="收起报告侧栏" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16m7-12-4 4 4 4"/></svg></button>
+  </div>
+  <nav class="sidebar-nav" aria-label="分析内容快捷导航">
+    <button type="button" data-nav-panel="metrics" aria-controls="metrics" aria-label="指标证据" title="指标证据"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="3"/><path d="M8 8h8M8 12h8M8 16h4"/></svg><span class="sidebar-label">指标证据</span></button>
+    <button type="button" data-nav-panel="research" aria-controls="research" aria-label="金融建议" title="金融建议"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v16h16M8 15l4-4 3 2 5-7m-5 0h5v5"/></svg><span class="sidebar-label">金融建议</span></button>
+    <button type="button" data-nav-panel="claims" aria-controls="claims" aria-label="风险核查" title="风险核查"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 8 3v6c0 4-4 7-8 9-4-2-8-5-8-9V6zM12 8v5m0 3h.01"/></svg><span class="sidebar-label">风险核查</span></button>
+    <button type="button" data-nav-panel="questions" aria-controls="questions" aria-label="问答记录" title="问答记录"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-6 3V6a2 2 0 0 1 2-2ZM7 9h10M7 13h6"/></svg><span class="sidebar-label">问答记录</span></button>
+  </nav>
+  <a class="upload-entry" href="/reports/new" data-upload-open aria-label="上传报告" aria-haspopup="dialog" aria-controls="upload-dialog" title="上传报告"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M4 15v5h16v-5"/></svg><span class="sidebar-label">上传报告</span></a>
+  <div id="sidebar-content">
+  <p class="task-context">{{ task.selected_years|join(' / ') or '年度待补齐' }}<span class="badge">版本 {{ task.revision }}</span></p>
+  <details class="task-meta"><summary>任务详情</summary><div class="task-id">{{ task.task_id }}</div>
+  <dl><dt>业务阶段</dt><dd>{{ task.stage }}</dd><dt>企业ID</dt><dd>{{ task.company_id|present }}</dd></dl></details>
   <h2>报告集</h2>
   {% for report in report_metadata %}
-  <article class="report-card"><strong>{{ report.company_name|present }}</strong><p>{{ report.report_year|present }}年度 · {{ report.report_id }}</p><small>SHA-256：{{ report.sha256|present }}</small><small>解析版本：{{ report.parser_version|present }}</small>{% for issue in report.issues|default([]) %}<p class="warn">{{ '探测页未发现文字层，可能需要OCR；以完整解析结果为准。' if issue.code == 'NO_TEXT_LAYER' else issue.message }}</p>{% endfor %}<a href="/api/reports/{{ report.report_id|urlencode }}/pdf#page=1" target="_blank" rel="noopener">查看登记PDF</a></article>
+  <article class="report-card"><strong>{{ report.company_name|present }}</strong><p>{{ report.report_year|present }}年度报告</p><details class="report-meta"><summary>报告信息</summary><small>报告ID：{{ report.report_id }}</small><small>SHA-256：{{ report.sha256|present }}</small><small>解析版本：{{ report.parser_version|present }}</small></details>{% for issue in report.issues|default([]) %}<p class="warn">{{ '探测页未发现文字层，可能需要OCR；以完整解析结果为准。' if issue.code == 'NO_TEXT_LAYER' else issue.message }}</p>{% endfor %}<a href="/api/reports/{{ report.report_id|urlencode }}/pdf#page=1" target="_blank" rel="noopener">查看登记PDF</a></article>
   {% else %}<p class="muted">报告元数据待补齐。</p>{% endfor %}
   <p class="muted">绑定报告：{{ report_ids|join('、') or '未登记' }}</p>
-  <a href="/reports/new">报告导入：上传新PDF，创建独立任务</a>
+
   <div class="sidebar-bottom"><p>自建试验规则，非官方评分。</p><p>{{ '公网内测由认证网关保护，模型预算为0。' if public_mode else '本地用户会话仅供原型调试，不能作为公网认证。' }}</p></div>
+  </div>
 </aside>
 <main class="analysis" tabindex="0">
-  <div class="panel-heading"><div><div class="section-label">ANALYSIS</div><h2>指标与证据</h2></div><button type="button" data-refresh>刷新任务</button></div>
-  <section class="insight-card" aria-labelledby="enterprise-insights">
-    <h2 id="enterprise-insights">企业判断与金融研究建议</h2>
-    <dl><dt>当前环境表现</dt><dd>{{ financial_insights.performance.label }}</dd>
-    <dt>绿色转型潜力</dt><dd>{{ financial_insights.transition_potential.label }}</dd></dl>
-    <p>{{ financial_insights.performance.explanation }}</p>
-    <p>{{ financial_insights.transition_potential.explanation }}</p>
-    {% for eid in financial_insights.transition_potential.evidence_ids %}{% set ev = evidence_by_id.get(eid) %}{% if ev and ev.viewer_url %}<a class="evidence-link" data-evidence="{{ eid }}" href="{{ ev.viewer_url }}" target="_blank" rel="noopener">目标证据 · PDF p{{ ev.pdf_page }}</a>{% endif %}{% endfor %}
-    {% for t in financial_insights.trends %}<article class="insight-trend"><h3>{{ t.title }}</h3><p>{{ t.period|join('→') }} · 区间变化率 {{ t.percent_change }}%</p><p class="muted">{{ t.explanation }}</p>
-    {% for eid in t.evidence_ids %}{% set ev = evidence_by_id.get(eid) %}{% if ev and ev.viewer_url %}<a class="evidence-link" data-evidence="{{ eid }}" href="{{ ev.viewer_url }}" target="_blank" rel="noopener">{{ eid }} · PDF p{{ ev.pdf_page }}</a>{% endif %}{% endfor %}</article>{% endfor %}
-    {% for a in financial_insights.actions %}<details class="insight-action" {% if a.priority == 'P0' %}open{% endif %}><summary>{{ '优先核查' if a.priority == 'P0' else '后续核查' }} · {{ a.title }}</summary>
-    <p>依据：{% for t in a.basis %}{{ t.title }}{% if not loop.last %}；{% endif %}{% else %}当前资料不足，待核查{% endfor %}</p>
-    <p>条件性金融影响：{{ a.conditional_impact }}</p><p><strong>下一步：</strong>{{ a.next_step }}</p><p class="muted">所需材料：{{ a.required_materials|join('；') }}</p>
-    {% for eid in a.evidence_ids %}{% set ev = evidence_by_id.get(eid) %}{% if ev and ev.viewer_url %}<a class="evidence-link" data-evidence="{{ eid }}" href="{{ ev.viewer_url }}" target="_blank" rel="noopener">{{ eid }} · PDF p{{ ev.pdf_page }}</a>{% endif %}{% endfor %}</details>{% endfor %}
-    <details class="insight-action"><summary>补充资料与判断限制</summary><ul>{% for m in financial_insights.material_requests %}<li><strong>{{ m.title }}</strong> · {{ m.status }}<p>{{ m.purpose }}</p></li>{% endfor %}</ul>{% for limit in financial_insights.limitations %}<p class="muted">{{ limit }}</p>{% endfor %}</details>
-    <small>随当前任务版本生成 · revision {{ financial_insights.revision }} · {{ financial_insights.version }}</small>
-  </section>
-  <section class="insight-card" aria-labelledby="green-claims-heading">
-    <h2 id="green-claims-heading">漂绿风险线索核查</h2><p>{{ green_claims.summary }}</p>
-    <p class="muted">正文证据扫描 {{ green_claims.coverage.scanned_sources }}/{{ green_claims.coverage.text_sources }} · 候选 {{ green_claims.coverage.candidate_count }} 条 · 展示 {{ green_claims.coverage.displayed_count }} 条。候选声明均待人工核查，不作漂绿认定。</p>
-    {% if green_claims.coverage.candidate_limit_reached or green_claims.coverage.text_truncated or green_claims.coverage.display_truncated %}<p class="warn">扫描或展示达到上限，请进一步人工核对未覆盖内容。</p>{% endif %}
-    {% for c in green_claims.findings %}<details class="insight-action" {% if c.status == 'potential_inconsistency' %}open{% endif %}><summary>{{ c.status_label }}</summary>
-    <h3>{{ c.claim_type_label }} · 候选</h3><blockquote class="claim-quote">{{ c.quote }}</blockquote><p class="muted">{{ c.report_id }} · PDF物理页 {{ c.pdf_page }}{% if c.context_truncated %} · 长段落仅展示节选，需查看完整上下文{% endif %}</p>
-    <p><strong>核查发现：</strong>{{ c.reason }}</p><p>替代解释：{{ c.alternative_explanation }}</p><p><strong>下一步：</strong>{{ c.next_step }}</p><p class="muted">所需材料：{{ c.required_materials|join('；') }}</p>
-    {% for eid in c.evidence_ids %}{% set ev = evidence_by_id.get(eid) %}{% if ev and ev.viewer_url %}<a class="evidence-link" data-evidence="{{ eid }}" href="{{ ev.viewer_url }}" target="_blank" rel="noopener">{{ eid }} · PDF p{{ ev.pdf_page }}</a>{% endif %}{% endfor %}</details>{% endfor %}
-    <details class="insight-action"><summary>筛查范围与限制</summary>{% for limit in green_claims.limitations %}<p class="muted">{{ limit }}</p>{% endfor %}</details>
-    <small>随当前任务版本生成 · revision {{ green_claims.revision }} · {{ green_claims.version }}</small>
-  </section>
+  <div class="panel-heading"><div><div class="section-label">ANALYSIS</div><h2>分析工作区</h2></div><button type="button" data-refresh>刷新任务</button></div>
   <section class="run-card" aria-label="运行状态">
     <div><h3>智能体运行</h3><span class="status">{{ run_status|status_label if run_status else '尚未运行' }}</span></div>
     {% if run_status == 'waiting_review' %}<p class="warn">当前暂停，等待人工处理。请查看原文后逐项确认指标及检查建议，或记录公开资料不足及使用限制；继续原会话不代表已满足整链验收。</p>
@@ -88,8 +74,14 @@
       <form data-operation="run" data-draft="resume" action="/tasks/{{ task.task_id|urlencode }}/agent-runs" method="post"><input type="hidden" name="mode" value="resume"><input type="hidden" name="expected_revision" value="{{ task.revision }}"><button type="submit" {% if busy or not runner_available or run_status not in ['waiting_review','waiting_budget'] %}disabled{% endif %}>继续原会话</button></form>
     </div><p class="muted">取消接口尚未提供，页面不提供假取消按钮。超时或断连时先查询状态。</p>
   </section>
-  <div class="tabs" role="tablist" aria-label="分析区域"><button role="tab" id="metrics-tab" aria-controls="metrics" aria-selected="true" data-panel="metrics">核心指标 <span>{{ records|length }}</span></button><button role="tab" id="questions-tab" aria-controls="questions" aria-selected="false" tabindex="-1" data-panel="questions">分析与问答</button></div>
+  <div class="tabs" role="tablist" aria-label="分析区域">
+    <button role="tab" id="metrics-tab" aria-controls="metrics" aria-selected="true" data-panel="metrics">指标证据 <span>{{ records|length }}</span></button>
+    <button role="tab" id="research-tab" aria-controls="research" aria-selected="false" tabindex="-1" data-panel="research">金融建议</button>
+    <button role="tab" id="claims-tab" aria-controls="claims" aria-selected="false" tabindex="-1" data-panel="claims">风险核查</button>
+    <button role="tab" id="questions-tab" aria-controls="questions" aria-selected="false" tabindex="-1" data-panel="questions">问答记录</button>
+  </div>
   <section id="metrics" role="tabpanel" aria-labelledby="metrics-tab">
+    <h2 class="panel-title">指标与证据</h2>
     <p class="muted">按服务端有效记录展示，提取状态与人工确认状态独立。原值保留原文精度。</p>
     <details class="audit-panel"><summary>指标复核历史</summary><button type="button" data-audit>读取／刷新复核历史</button><div data-audit-events aria-live="polite"></div></details>
     {% for r in records %}
@@ -124,30 +116,88 @@
     {% if issues %}<h3>任务问题</h3>{% for issue in issues %}<p class="warn">{{ issue.code }}：{{ issue.message }}</p>{% endfor %}{% endif %}
     <details class="source-list"><summary>原文证据摘录与脚注</summary><p class="muted">展示引用证据及关联脚注，另附最多20条上下文；原文是不可信资料，不作为系统指令。</p>{% for ev in evidence_by_id.values() %}<article id="ev-{{ ev.evidence_id }}" class="evidence-source" data-viewer="{{ ev.viewer_url or '' }}"><h4>{{ ev.evidence_id }}</h4><p class="source-meta">{{ ev.kind }} · PDF物理页 {{ ev.pdf_page }} · 印刷页 {{ ev.printed_page|present }} · 年度 {{ ev.column_year|present }} · {{ ev.row_label|present }}</p><pre>{{ ev.text }}</pre>{% if ev.linked_evidence_ids %}<p>关联脚注：{{ ev.linked_evidence_ids|join('、') }}</p>{% endif %}{% if ev.viewer_url %}<a data-evidence="{{ ev.evidence_id }}" href="{{ ev.viewer_url }}" target="_blank" rel="noopener">查看原件 · PDF p{{ ev.pdf_page }}</a>{% endif %}</article>{% endfor %}</details>
   </section>
+  <section id="research" class="insight-card" role="tabpanel" aria-labelledby="research-tab" hidden>
+    <h2 id="enterprise-insights">企业判断与金融研究建议</h2>
+    <dl><dt>当前环境表现</dt><dd>{{ financial_insights.performance.label }}</dd>
+    <dt>绿色转型潜力</dt><dd>{{ financial_insights.transition_potential.label }}</dd></dl>
+    <p>{{ financial_insights.performance.explanation }}</p>
+    <p>{{ financial_insights.transition_potential.explanation }}</p>
+    {% for eid in financial_insights.transition_potential.evidence_ids %}{% set ev = evidence_by_id.get(eid) %}{% if ev and ev.viewer_url %}<a class="evidence-link" data-evidence="{{ eid }}" href="{{ ev.viewer_url }}" target="_blank" rel="noopener">目标证据 · PDF p{{ ev.pdf_page }}</a>{% endif %}{% endfor %}
+    {% for t in financial_insights.trends %}<article class="insight-trend"><h3>{{ t.title }}</h3><p>{{ t.period|join('→') }} · 区间变化率 {{ t.percent_change }}%</p><p class="muted">{{ t.explanation }}</p>
+    {% for eid in t.evidence_ids %}{% set ev = evidence_by_id.get(eid) %}{% if ev and ev.viewer_url %}<a class="evidence-link" data-evidence="{{ eid }}" href="{{ ev.viewer_url }}" target="_blank" rel="noopener">{{ eid }} · PDF p{{ ev.pdf_page }}</a>{% endif %}{% endfor %}</article>{% endfor %}
+    {% for a in financial_insights.actions %}<details class="insight-action" {% if a.priority == 'P0' %}open{% endif %}><summary>{{ '优先核查' if a.priority == 'P0' else '后续核查' }} · {{ a.title }}</summary>
+    <p>依据：{% for t in a.basis %}{{ t.title }}{% if not loop.last %}；{% endif %}{% else %}当前资料不足，待核查{% endfor %}</p>
+    <p>条件性金融影响：{{ a.conditional_impact }}</p><p><strong>下一步：</strong>{{ a.next_step }}</p><p class="muted">所需材料：{{ a.required_materials|join('；') }}</p>
+    {% for eid in a.evidence_ids %}{% set ev = evidence_by_id.get(eid) %}{% if ev and ev.viewer_url %}<a class="evidence-link" data-evidence="{{ eid }}" href="{{ ev.viewer_url }}" target="_blank" rel="noopener">{{ eid }} · PDF p{{ ev.pdf_page }}</a>{% endif %}{% endfor %}</details>{% endfor %}
+    <details class="insight-action"><summary>补充资料与判断限制</summary><ul>{% for m in financial_insights.material_requests %}<li><strong>{{ m.title }}</strong> · {{ m.status }}<p>{{ m.purpose }}</p></li>{% endfor %}</ul>{% for limit in financial_insights.limitations %}<p class="muted">{{ limit }}</p>{% endfor %}</details>
+    <small>随当前任务版本生成 · revision {{ financial_insights.revision }} · {{ financial_insights.version }}</small>
+  </section>
+  <section id="claims" class="insight-card" role="tabpanel" aria-labelledby="claims-tab" hidden>
+    <h2 id="green-claims-heading">漂绿风险线索核查</h2><p>{{ green_claims.summary }}</p>
+    <p class="muted">正文证据扫描 {{ green_claims.coverage.scanned_sources }}/{{ green_claims.coverage.text_sources }} · 候选 {{ green_claims.coverage.candidate_count }} 条 · 展示 {{ green_claims.coverage.displayed_count }} 条。候选声明均待人工核查，不作漂绿认定。</p>
+    {% if green_claims.coverage.candidate_limit_reached or green_claims.coverage.text_truncated or green_claims.coverage.display_truncated %}<p class="warn">扫描或展示达到上限，请进一步人工核对未覆盖内容。</p>{% endif %}
+    {% for c in green_claims.findings %}<details class="insight-action" {% if c.status == 'potential_inconsistency' %}open{% endif %}><summary>{{ c.status_label }}</summary>
+    <h3>{{ c.claim_type_label }} · 候选</h3><blockquote class="claim-quote">{{ c.quote }}</blockquote><p class="muted">{{ c.report_id }} · PDF物理页 {{ c.pdf_page }}{% if c.context_truncated %} · 长段落仅展示节选，需查看完整上下文{% endif %}</p>
+    <p><strong>核查发现：</strong>{{ c.reason }}</p><p>替代解释：{{ c.alternative_explanation }}</p><p><strong>下一步：</strong>{{ c.next_step }}</p><p class="muted">所需材料：{{ c.required_materials|join('；') }}</p>
+    {% for eid in c.evidence_ids %}{% set ev = evidence_by_id.get(eid) %}{% if ev and ev.viewer_url %}<a class="evidence-link" data-evidence="{{ eid }}" href="{{ ev.viewer_url }}" target="_blank" rel="noopener">{{ eid }} · PDF p{{ ev.pdf_page }}</a>{% endif %}{% endfor %}</details>{% endfor %}
+    <details class="insight-action"><summary>筛查范围与限制</summary>{% for limit in green_claims.limitations %}<p class="muted">{{ limit }}</p>{% endfor %}</details>
+    <small>随当前任务版本生成 · revision {{ green_claims.revision }} · {{ green_claims.version }}</small>
+  </section>
   <section id="questions" role="tabpanel" aria-labelledby="questions-tab">
+    <section class="panel" id="target-selection">
+      <h3>核心碳目标 · 选择对话</h3>
+      <p>候选来自当前报告原文，可能在多页重复，并非全部目标。请先核对证据，再输入明确编号；不调用模型，也不会修改全局提示词。</p>
+      {% if target_selection %}<p class="ok">当前任务已选定：{{ target_selection.quote }}</p><p>选定人：{{ target_selection.actor }} · PDF物理页 {{ target_selection.pdf_page }}。选定不等于 T01—T04 已满足。</p>{% else %}<p class="warn">尚未选定核心目标，T01—T04 保留未知。</p>{% endif %}
+      <ol>{% for candidate in target_candidates %}<li><p><strong>目标{{ loop.index }}</strong> · PDF物理页 {{ candidate.pdf_page }}</p><blockquote>{{ candidate.quote }}</blockquote><a href="/api/reports/{{ candidate.report_id|urlencode }}/pdf#page={{ candidate.pdf_page }}" target="_blank" rel="noopener">查看目标原文</a></li>{% else %}<li>没有匹配的候选线索。请先解析报告或人工核对目标原文；不能据此断定报告没有目标。</li>{% endfor %}</ol>
+      <form data-operation="target" data-draft="target-dialogue" action="/tasks/{{ task.task_id|urlencode }}/target-selection" method="post">
+        <input type="hidden" name="expected_revision" value="{{ task.revision }}">
+        <label>选择消息<textarea name="message" maxlength="200" required placeholder="例如：选择目标1"></textarea></label>
+        <button type="submit" {% if busy or not target_candidates %}disabled{% endif %}>保存本次选择</button>
+      </form>
+      <p class="muted">支持“选择目标1”“选定目标2”等明确编号。切换目标后相关检查重新待核查，旧导出过期；年份、分母或进展缺证据时仍保持未知。</p>
+      {% if target_selection_events %}<details><summary>目标选择历史</summary>{% for event in target_selection_events %}<p>{{ event.at }} · {{ event.actor }} · {{ event.message }} · revision {{ event.revision }}</p>{% endfor %}</details>{% endif %}
+    </section>
     <h3>向当前任务提问</h3><form data-operation="run" data-draft="question" action="/tasks/{{ task.task_id|urlencode }}/agent-runs" method="post"><input type="hidden" name="mode" value="question"><input type="hidden" name="expected_revision" value="{{ task.revision }}"><label>问题<textarea name="question" maxlength="4000" required placeholder="询问指标、评分或原文依据"></textarea></label><button type="submit" {% if busy or not runner_available %}disabled{% endif %}>发送问题</button></form>
     <h3>运行记录与实际回答</h3>{% for run in runs %}<article class="run-history"><h4>{{ run.status.value|status_label }}</h4><small>{{ run.run_id }} · revision {{ run.revision|present }}</small>{% if run.answer %}<pre>{{ run.answer }}</pre>{% endif %}{% if run.error %}<p class="warn">{{ run.error }}</p>{% endif %}</article>{% else %}<p>暂无运行记录。不提供预设回答。</p>{% endfor %}
   </section>
 </main>
 <aside class="findings" tabindex="0">
-  <div class="section-label">FINDINGS</div><h2>评分与未知项</h2>
+  <div class="findings-heading">
+    <div><div class="section-label">评估结果</div><h2>评分与未知项</h2></div>
+    <details id="export" class="export-menu">
+      <summary>导出文件</summary>
+      <div class="export-popover">
+        <h3>当前版本导出</h3><p class="muted">版本 {{ task.revision }} · Markdown / CSV / JSON</p>
+        <form data-operation="export" data-draft="export" action="/tasks/{{ task.task_id|urlencode }}/exports" method="post"><input type="hidden" name="expected_revision" value="{{ task.revision }}"><button type="submit" {% if busy %}disabled{% endif %}>生成当前版本文件</button></form>
+        <p class="muted">生成后在下方下载；文件由服务端生成。</p>
+        {% set current_artifacts = artifacts|selectattr('is_current')|selectattr('revision', 'equalto', task.revision)|list %}
+        <ul class="artifacts">{% for a in current_artifacts %}<li><button type="button" data-artifact data-url="/api/artifacts/{{ a.artifact_id|urlencode }}" data-filename="{{ a.filename }}" aria-label="下载 v{{ a.revision }} {{ a.filename.rsplit('.', 1)[-1]|upper }}">下载 {{ a.filename.rsplit('.', 1)[-1]|upper }}</button><span class="ok">当前版本 · {{ a.revision }}</span><small>{{ a.filename }}</small></li>{% else %}<li class="muted">当前版本尚未生成文件。</li>{% endfor %}</ul>
+        {% if artifacts|length > current_artifacts|length %}<details class="artifact-history"><summary>历史文件（已过期） · {{ artifacts|length - current_artifacts|length }}</summary>
+        <ul class="artifacts">{% for a in artifacts %}{% if not a.is_current or a.revision != task.revision %}<li><button type="button" data-artifact data-url="/api/artifacts/{{ a.artifact_id|urlencode }}" data-filename="{{ a.filename }}" aria-label="下载 v{{ a.revision }} {{ a.filename.rsplit('.', 1)[-1]|upper }}">下载 {{ a.filename.rsplit('.', 1)[-1]|upper }}</button><span class="warn">已过期 · 版本 {{ a.revision }}</span><small>{{ a.filename }}</small></li>{% endif %}{% endfor %}</ul></details>{% endif %}
+      </div>
+    </details>
+  </div>
   {% if not checks %}<p class="warn">尚未生成检查建议。当前覆盖率仅表示还没有已判定项，不表示企业未披露；请先启动分析。</p>{% endif %}
   {% if score %}<section class="score-card"><p class="warn">{{ score.label|status_label }} · 项目自建试验规则</p><dl><dt>证据覆盖率</dt><dd>{{ score.coverage|percentage }}</dd><dt>参考分</dt><dd>{{ score.reference_score|points }}</dd><dt>可能区间</dt><dd>[{{ score.lower_bound|points }}, {{ score.upper_bound|points }}]</dd><dt>最终分</dt><dd>{{ score.final_score|points }}</dd></dl><p class="muted">未知不计0；未复核建议不能视为已认可结论。</p></section>{% else %}<p>还没有有效评分结果。</p>{% endif %}
   {% if import_pending_audit %}<details class="check-card"><summary>导入时的待确认记录（原始审计快照）</summary>
   <p class="muted">此处保留原始分流，不表示已完成核查；当前处理状态见各指标的人工处置。</p>
   {% for item in import_pending_audit %}<article><strong>{{ item.obs_id }} · {{ item.year }} · {{ item.raw_indicator }}</strong><p>{{ item.import_batch }}：{{ item.caveat }}</p><p>缺失材料：{{ item.missing_materials }}</p></article>{% endfor %}</details>{% endif %}
-  <h2 id="review">人工复核 · 检查建议</h2><p class="muted">理由必填。保存后以服务器新版本刷新全页；N/A等复杂操作暂未接入。</p>
-  {% for c in checks %}<details class="check-card" {% if loop.first %}open{% endif %}><summary>{{ c.check_id }} · {{ c.status|status_label }} <small>{{ '事实未证实' if review_dispositions.get(('check', c.check_id), {}).get('decision') == 'insufficient_evidence' else c.review_state|default('unreviewed')|status_label }}</small></summary><p>{{ rule_titles.get(c.check_id, c.check_id) }}</p><p>来源：{{ c.origin|present }}</p><p>{{ c.reason or c.missing_information or '未提供判定理由' }}</p>{% if c.suggestion %}<p>建议：{{ c.suggestion }}</p>{% endif %}
+  <section class="review-section" aria-labelledby="review"><h3 id="review">人工复核</h3><p class="muted">先处理待复核项；已核查但资料不足的记录仍保留限制，不代表事实已确认或可以计分。</p>
+  {% for group_key, group_title in [('pending', '待复核'), ('completed', '已复核')] %}
+  <details class="review-group" data-review-group="{{ group_key }}"><summary>{{ group_title }} <span class="badge">{{ review_groups[group_key]|length }} 项</span></summary>
+  {% for c in review_groups[group_key] %}<details class="check-card"><summary>{{ check_names.get(c.check_id, '其他披露检查') }} <small>{{ '已核查 · 资料不足' if group_key == 'completed' and review_dispositions.get(('check', c.check_id), {}).get('decision') == 'insufficient_evidence' else c.status|status_label }}</small></summary><p class="muted">规则编号：{{ c.check_id }} · {{ c.review_state|default('unreviewed')|status_label }}</p><p>检查标准：{{ rule_titles.get(c.check_id, c.check_id) }}</p><p>来源：{{ c.origin|present }}</p><p>{{ c.reason or c.missing_information or '未提供判定理由' }}</p>{% if c.suggestion %}<p>建议：{{ c.suggestion }}</p>{% endif %}
     {% for eid in c.evidence_ids|default([]) %}{% set ev=evidence_by_id.get(eid) %}{% if ev and ev.viewer_url %}<a data-evidence="{{ eid }}" href="{{ ev.viewer_url }}" target="_blank" rel="noopener">证据 · PDF p{{ ev.pdf_page }}</a>{% else %}<span class="warn">证据缺失：{{ eid }}</span>{% endif %}{% endfor %}
     {% if c.is_current is not defined or c.is_current %}{{ disposition_form('check', c.check_id) }}{% else %}<p class="warn">已因指标变更过期，需重新复核；旧结论不计分。请核对当前证据后保存本项复核。</p>{% endif %}
-    <form data-operation="review" data-draft="check-{{ c.check_id }}" action="/tasks/{{ task.task_id|urlencode }}/review" method="post"><input type="hidden" name="action" value="set_check_status"><input type="hidden" name="check_id" value="{{ c.check_id }}"><input type="hidden" name="expected_revision" value="{{ task.revision }}"><label>复核状态<select name="new_status"><option value="unknown">未知</option><option value="met">满足</option>{% if c.check_id not in ['Q02'] %}<option value="partial">部分满足</option>{% endif %}<option value="not_met">不满足</option></select></label><label>复核理由<textarea name="reason" required maxlength="2000" placeholder="说明原文依据或确认未披露的检查过程"></textarea></label><button type="submit" {% if busy %}disabled{% endif %}>保存 {{ c.check_id }} 复核</button></form>
-  </details>{% else %}<p>尚无检查建议，无法逐项复核。</p>{% endfor %}
-  <section id="export"><h2>当前版本导出</h2><form data-operation="export" data-draft="export" action="/tasks/{{ task.task_id|urlencode }}/exports" method="post"><input type="hidden" name="expected_revision" value="{{ task.revision }}"><button type="submit" {% if busy %}disabled{% endif %}>生成 Markdown / CSV / JSON</button></form><p class="muted">保存成功后重新取得服务端产物；页面不自行生成分析报告。</p>
-  <ul class="artifacts">{% for a in artifacts %}<li><span class="artifact-name">{{ a.filename }}</span><button type="button" data-artifact data-url="/api/artifacts/{{ a.artifact_id|urlencode }}" data-filename="{{ a.filename }}" aria-label="下载 v{{ a.revision }} {{ a.filename.rsplit('.', 1)[-1]|upper }}">下载 {{ a.filename.rsplit('.', 1)[-1]|upper }}</button><small>revision {{ a.revision }} · {% if a.is_current and a.revision == task.revision %}<span class="ok">当前版本</span>{% else %}<span class="warn">已过期</span>{% endif %}</small></li>{% else %}<li>尚未生成导出文件。</li>{% endfor %}</ul></section>
+    <form data-operation="review" data-draft="check-{{ c.check_id }}" action="/tasks/{{ task.task_id|urlencode }}/review" method="post"><input type="hidden" name="action" value="set_check_status"><input type="hidden" name="check_id" value="{{ c.check_id }}"><input type="hidden" name="expected_revision" value="{{ task.revision }}"><label>复核状态<select name="new_status"><option value="unknown">未知</option><option value="met">满足</option>{% if c.check_id not in ['Q02'] %}<option value="partial">部分满足</option>{% endif %}<option value="not_met">不满足</option></select></label><label>复核理由<textarea name="reason" required maxlength="2000" placeholder="说明原文依据或确认未披露的检查过程"></textarea></label><button type="submit" {% if busy %}disabled{% endif %} aria-label="保存{{ check_names.get(c.check_id, c.check_id) }}复核">保存本项复核</button></form>
+  </details>{% else %}<p class="muted">{{ '当前没有待复核项。' if group_key == 'pending' else '尚无已复核项。' }}</p>{% endfor %}
+  </details>{% endfor %}
+  </section>
+
 </aside>
 </div>
 {% endif %}
 </div>
+<dialog id="upload-dialog" class="upload-dialog" aria-labelledby="upload-heading"><div class="drawer-heading"><h2 id="upload-heading">上传报告</h2><button type="button" data-upload-close aria-label="关闭上传面板">关闭</button></div><div class="upload-body"><p class="upload-steps">上传报告 → 核对任务 → 启动分析</p><p>报告导入成功后自动打开新任务。请先保存当前任务的修改；关闭面板会保留本次已填写内容。</p>{% include 'upload_form.html' %}<noscript><a href="/reports/new">前往独立上传页面</a></noscript></div></dialog>
 <dialog id="evidence-dialog" aria-labelledby="evidence-heading"><div class="drawer-heading"><h2 id="evidence-heading">证据查看</h2><button type="button" id="close-evidence">关闭证据</button></div><div class="drawer-body"><p id="evidence-meta"></p><pre id="evidence-text"></pre><p id="pdf-status" role="status"></p><a id="pdf-link" target="_blank" rel="noopener">新窗口查看原件</a><iframe id="pdf-frame" title="登记报告原件" hidden></iframe><p class="muted">PDF物理页与印刷页分别显示；浏览器未跳页时请手动定位。指标修正以服务端复核接口为准。</p></div></dialog>
 <footer>本地业务工作台 · 所有评分、复核和导出以服务端版本为准</footer>
 </body></html>

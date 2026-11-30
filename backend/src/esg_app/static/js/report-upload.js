@@ -5,6 +5,25 @@ const feedback=document.getElementById('upload-feedback');
 const link=document.getElementById('uploaded-task');
 const button=form.querySelector('button[type=submit]');
 let saved=null, pending=false;
+const dialog=document.getElementById('upload-dialog');
+if(typeof dialog?.showModal==='function'){
+  let opener=null;
+  document.addEventListener('click',event=>{
+    const trigger=event.target.closest('[data-upload-open]');
+    if(trigger){event.preventDefault();opener=trigger;dialog.showModal();return;}
+    if(event.target.closest('[data-upload-close]')){
+      if(pending){feedback.textContent='正在上传并核对结果，请等待完成后关闭。';return;}
+      dialog.close();
+    }
+  });
+  dialog.addEventListener('cancel',event=>{
+    if(pending){event.preventDefault();feedback.textContent='正在上传并核对结果，请等待完成后关闭。';}
+  });
+  dialog.addEventListener('close',()=>{
+    const target=opener?.isConnected?opener:document.querySelector('[data-upload-open]');
+    target?.focus();
+  });
+}
 form.addEventListener('submit',async event=>{
   event.preventDefault();if(pending)return;
   if(!saved){

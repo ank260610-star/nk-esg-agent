@@ -38,8 +38,13 @@ def make_agent_starter(app, sdk_run=run_agent):
             .read_text(encoding="utf-8")
         )
         with app.state.tasks.transaction() as db:
-            approved = visible_dispositions(read_business(db, task_id))
+            state = read_business(db, task_id)
+            approved = visible_dispositions(state)
+            from .target_selection import catalogue
+            target_candidates = catalogue(db, task_id)
         payload = dict(
+            target_selection=state.get('target_selection'),
+            target_candidates=target_candidates,
             human_review_dispositions=[{k: d.get(k) for k in
                 ['target_type', 'target_id', 'decision', 'limitations', 'needs_recheck']} for d in approved],
             task_id=task_id,

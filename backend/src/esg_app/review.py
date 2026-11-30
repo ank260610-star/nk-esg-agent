@@ -117,6 +117,7 @@ def apply_review(store: ReviewStore, task_id: str, command: ReviewCommand,
         }
         updated = {
             **check,
+            "target_key": command.target_key if command.check_id.startswith('T') else check.get('target_key'),
             "status": new_status,
             "origin": "manual",
             "review_state": "confirmed",
