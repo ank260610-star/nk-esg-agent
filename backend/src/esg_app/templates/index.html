@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>澄境 · 环境披露业务工作台</title>
-<link rel="stylesheet" href="/static/business.css?v=workspace-layout-1"><script type="module" src="/static/js/business.js?v=target-dialogue-1"></script>
+<link rel="stylesheet" href="/static/business.css?v=glass-1"><link rel="stylesheet" href="/static/workspace.css?v=glass-1"><script type="module" src="/static/js/business.js?v=glass-1"></script>
 </head>
 <body>
 <a class="skip" href="#metrics">跳到指标与证据</a>
@@ -33,8 +33,17 @@
 <button type="submit" {% if busy %}disabled{% endif %}>保存人工核查处置</button></form></details>
 {% endmacro %}
 <div class="workspace" data-run-id="{{ latest.run_id if latest else '' }}" data-run-status="{{ run_status }}">
-<aside class="sidebar">
-  <div class="section-label">WORKSPACE</div><h1>报告与任务</h1>
+<aside class="sidebar" aria-label="报告与分析导航">
+  <div class="sidebar-heading"><div class="sidebar-caption"><div class="section-label">WORKSPACE</div><h1>报告与任务</h1></div>
+    <button type="button" class="sidebar-toggle" data-sidebar-toggle aria-controls="sidebar-content" aria-expanded="true" aria-label="收起报告侧栏" title="收起报告侧栏" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16m7-12-4 4 4 4"/></svg></button>
+  </div>
+  <nav class="sidebar-nav" aria-label="分析内容快捷导航">
+    <button type="button" data-nav-panel="metrics" aria-controls="metrics" aria-label="指标证据" title="指标证据"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="3"/><path d="M8 8h8M8 12h8M8 16h4"/></svg><span class="sidebar-label">指标证据</span></button>
+    <button type="button" data-nav-panel="research" aria-controls="research" aria-label="金融建议" title="金融建议"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v16h16M8 15l4-4 3 2 5-7m-5 0h5v5"/></svg><span class="sidebar-label">金融建议</span></button>
+    <button type="button" data-nav-panel="claims" aria-controls="claims" aria-label="风险核查" title="风险核查"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 8 3v6c0 4-4 7-8 9-4-2-8-5-8-9V6zM12 8v5m0 3h.01"/></svg><span class="sidebar-label">风险核查</span></button>
+    <button type="button" data-nav-panel="questions" aria-controls="questions" aria-label="问答记录" title="问答记录"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-6 3V6a2 2 0 0 1 2-2ZM7 9h10M7 13h6"/></svg><span class="sidebar-label">问答记录</span></button>
+  </nav>
+  <div id="sidebar-content">
   <p class="task-context">{{ task.selected_years|join(' / ') or '年度待补齐' }}<span class="badge">版本 {{ task.revision }}</span></p>
   <details class="task-meta"><summary>任务详情</summary><div class="task-id">{{ task.task_id }}</div>
   <dl><dt>业务阶段</dt><dd>{{ task.stage }}</dd><dt>企业ID</dt><dd>{{ task.company_id|present }}</dd></dl></details>
@@ -45,6 +54,7 @@
   <p class="muted">绑定报告：{{ report_ids|join('、') or '未登记' }}</p>
   <a href="/reports/new">报告导入：上传新PDF，创建独立任务</a>
   <div class="sidebar-bottom"><p>自建试验规则，非官方评分。</p><p>{{ '公网内测由认证网关保护，模型预算为0。' if public_mode else '本地用户会话仅供原型调试，不能作为公网认证。' }}</p></div>
+  </div>
 </aside>
 <main class="analysis" tabindex="0">
   <div class="panel-heading"><div><div class="section-label">ANALYSIS</div><h2>分析工作区</h2></div><button type="button" data-refresh>刷新任务</button></div>
