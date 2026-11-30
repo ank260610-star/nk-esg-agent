@@ -10,3 +10,48 @@
 .audit-diff{width:100%;table-layout:fixed;border-collapse:collapse;font-size:.75rem}.audit-diff td,.audit-diff th{border:1px solid var(--line);padding:6px;overflow-wrap:anywhere;text-align:left}
 .insight-card{border:1px solid var(--line);border-left:4px solid var(--green);border-radius:8px;padding:18px;margin:18px 0;background:#f5faf3}.insight-card p,.insight-card li{font-size:.85rem}.insight-card dd{font-weight:600}.insight-trend,.insight-action{border-top:1px solid var(--line);padding-top:12px;margin-top:14px}.insight-card ul{padding-left:20px}
 .empty input{display:block;width:100%;padding:9px;border:1px solid #c6d8cb;border-radius:6px;background:white;color:#29483c}.empty input:focus-visible{outline:3px solid #81bfa1;outline-offset:3px}
+
+/* Keep navigation, analysis and evaluation in separate reading lanes. */
+.workspace{grid-template-columns:224px minmax(0,1fr) 360px;max-width:1680px}
+.analysis{padding:26px 28px}.panel-heading h2,.findings-heading h2{margin:0}
+.task-context{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:.85rem;margin:16px 0}
+.task-meta{border-bottom:1px solid var(--line);padding-bottom:18px;margin-bottom:24px}
+.task-meta summary,.report-meta summary{font-size:.75rem;color:var(--muted);font-weight:500}
+.task-meta .task-id{margin:10px 0}.task-meta dl{margin-bottom:0}
+.report-meta{margin:10px 0}.report-meta small{margin-top:8px}
+.sidebar h2{font-size:.9rem}.sidebar .report-card{padding:14px}
+.run-card{margin:18px 0;background:#f7faf6}.run-card p{margin:10px 0}
+.tabs{gap:8px;flex-wrap:wrap;margin:22px 0}.tabs button{flex:1;white-space:nowrap;font-size:.85rem}
+.tabs button span{font-size:.7rem;border-radius:4px;background:#eaf1e7;padding:1px 5px;margin-left:3px}
+.panel-title{font-size:1rem;margin-bottom:8px}
+.analysis>.insight-card{margin-top:0;border-left:1px solid var(--line);background:white}
+.metric-card{margin:18px 0;padding:20px}.metric-title h3{font-size:.95rem}
+.findings-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;position:sticky;top:-26px;z-index:5;background:#fafcf8;margin:-26px -22px 0;padding:22px 22px 16px;border-bottom:1px solid var(--line)}
+.findings-heading h2{font-size:1rem}.findings-heading .section-label{letter-spacing:.05em}
+.findings #export{border:0;padding:0;margin:0;position:relative;flex-shrink:0}
+.export-menu>summary{list-style:none;background:white;color:var(--green);border:1px solid #b9cec0;border-radius:6px;padding:7px 10px;font-size:.8rem;font-weight:600}
+.export-menu>summary::-webkit-details-marker{display:none}.export-menu>summary::after{content:'⌄';margin-left:8px}
+.export-menu[open]>summary{background:#e9f2e8}
+.export-popover{position:absolute;right:0;top:calc(100% + 10px);width:312px;max-height:65vh;overflow:auto;padding:18px;background:white;border:1px solid var(--line);border-radius:10px;box-shadow:0 12px 32px #203e2c24}
+.export-popover h3{font-size:.95rem}.export-popover form button{width:100%}
+.export-popover .artifacts{margin:0}.export-popover .artifacts li{padding:12px 0}
+.export-popover .artifacts small{font-size:.65rem;line-height:1.5;margin-top:5px;overflow-wrap:anywhere}
+.export-popover .artifacts span{font-size:.7rem;margin-left:8px}.artifact-history{margin-top:14px}
+.artifact-history>summary{font-size:.8rem;color:var(--muted)}
+.score-card{margin:18px 0 24px;background:#f0f7ed}.findings>h2{font-size:1rem;margin-top:24px}
+.findings .check-card{padding:13px;margin:10px 0}.findings .check-card summary{font-size:.85rem}
+.findings .check-card[open]{padding:17px;background:white}
+@media(max-width:1180px){
+  .workspace{grid-template-columns:200px minmax(0,1fr);height:auto}
+  .sidebar{grid-column:1;grid-row:1/3}.analysis{grid-column:2;grid-row:2}
+  .findings{grid-column:2;grid-row:1;border-bottom:1px solid var(--line);border-top:0}
+  .sidebar,.analysis,.findings{overflow:visible}.findings-heading{position:relative;top:auto}
+  .findings .check-card{max-width:100%}
+}
+@media(max-width:700px){
+  .workspace{display:flex;flex-direction:column}.sidebar{order:0}.findings{order:1}.analysis{order:2}
+  .sidebar,.analysis,.findings{padding:22px 18px;border-right:0}
+  .sidebar .report-card{margin:12px 0}.sidebar-bottom{margin-top:18px;padding-top:12px}
+  .findings-heading{margin:-22px -18px 0;padding:18px}.export-popover{width:min(312px,calc(100vw - 40px));max-height:65vh}
+  .tabs{gap:4px}.tabs button{padding:10px 3px;font-size:.8rem}
+}
