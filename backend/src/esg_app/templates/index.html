@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>澄境 · 环境披露业务工作台</title>
-<link rel="stylesheet" href="/static/business.css?v=glass-1"><link rel="stylesheet" href="/static/workspace.css?v=glass-1"><script type="module" src="/static/js/business.js?v=glass-1"></script>
+<link rel="stylesheet" href="/static/business.css?v=review-groups-1"><link rel="stylesheet" href="/static/workspace.css?v=review-groups-1"><script type="module" src="/static/js/business.js?v=glass-1"></script>
 </head>
 <body>
 <a class="skip" href="#metrics">跳到指标与证据</a>
@@ -180,13 +180,16 @@
   {% if import_pending_audit %}<details class="check-card"><summary>导入时的待确认记录（原始审计快照）</summary>
   <p class="muted">此处保留原始分流，不表示已完成核查；当前处理状态见各指标的人工处置。</p>
   {% for item in import_pending_audit %}<article><strong>{{ item.obs_id }} · {{ item.year }} · {{ item.raw_indicator }}</strong><p>{{ item.import_batch }}：{{ item.caveat }}</p><p>缺失材料：{{ item.missing_materials }}</p></article>{% endfor %}</details>{% endif %}
-  <details class="review-group"><summary id="review">人工复核 · 检查建议 <span class="badge">{{ checks|length }} 项</span></summary><p class="muted">理由必填。保存后以服务器新版本刷新全页；N/A等复杂操作暂未接入。</p>
-  {% for c in checks %}<details class="check-card"><summary>{{ c.check_id }} · {{ c.status|status_label }} <small>{{ '事实未证实' if review_dispositions.get(('check', c.check_id), {}).get('decision') == 'insufficient_evidence' else c.review_state|default('unreviewed')|status_label }}</small></summary><p>{{ rule_titles.get(c.check_id, c.check_id) }}</p><p>来源：{{ c.origin|present }}</p><p>{{ c.reason or c.missing_information or '未提供判定理由' }}</p>{% if c.suggestion %}<p>建议：{{ c.suggestion }}</p>{% endif %}
+  <section class="review-section" aria-labelledby="review"><h3 id="review">人工复核</h3><p class="muted">先处理待复核项；已核查但资料不足的记录仍保留限制，不代表事实已确认或可以计分。</p>
+  {% for group_key, group_title in [('pending', '待复核'), ('completed', '已复核')] %}
+  <details class="review-group" data-review-group="{{ group_key }}"><summary>{{ group_title }} <span class="badge">{{ review_groups[group_key]|length }} 项</span></summary>
+  {% for c in review_groups[group_key] %}<details class="check-card"><summary>{{ check_names.get(c.check_id, '其他披露检查') }} <small>{{ '已核查 · 资料不足' if group_key == 'completed' and review_dispositions.get(('check', c.check_id), {}).get('decision') == 'insufficient_evidence' else c.status|status_label }}</small></summary><p class="muted">规则编号：{{ c.check_id }} · {{ c.review_state|default('unreviewed')|status_label }}</p><p>检查标准：{{ rule_titles.get(c.check_id, c.check_id) }}</p><p>来源：{{ c.origin|present }}</p><p>{{ c.reason or c.missing_information or '未提供判定理由' }}</p>{% if c.suggestion %}<p>建议：{{ c.suggestion }}</p>{% endif %}
     {% for eid in c.evidence_ids|default([]) %}{% set ev=evidence_by_id.get(eid) %}{% if ev and ev.viewer_url %}<a data-evidence="{{ eid }}" href="{{ ev.viewer_url }}" target="_blank" rel="noopener">证据 · PDF p{{ ev.pdf_page }}</a>{% else %}<span class="warn">证据缺失：{{ eid }}</span>{% endif %}{% endfor %}
     {% if c.is_current is not defined or c.is_current %}{{ disposition_form('check', c.check_id) }}{% else %}<p class="warn">已因指标变更过期，需重新复核；旧结论不计分。请核对当前证据后保存本项复核。</p>{% endif %}
-    <form data-operation="review" data-draft="check-{{ c.check_id }}" action="/tasks/{{ task.task_id|urlencode }}/review" method="post"><input type="hidden" name="action" value="set_check_status"><input type="hidden" name="check_id" value="{{ c.check_id }}"><input type="hidden" name="expected_revision" value="{{ task.revision }}"><label>复核状态<select name="new_status"><option value="unknown">未知</option><option value="met">满足</option>{% if c.check_id not in ['Q02'] %}<option value="partial">部分满足</option>{% endif %}<option value="not_met">不满足</option></select></label><label>复核理由<textarea name="reason" required maxlength="2000" placeholder="说明原文依据或确认未披露的检查过程"></textarea></label><button type="submit" {% if busy %}disabled{% endif %}>保存 {{ c.check_id }} 复核</button></form>
-  </details>{% else %}<p>尚无检查建议，无法逐项复核。</p>{% endfor %}
-  </details>
+    <form data-operation="review" data-draft="check-{{ c.check_id }}" action="/tasks/{{ task.task_id|urlencode }}/review" method="post"><input type="hidden" name="action" value="set_check_status"><input type="hidden" name="check_id" value="{{ c.check_id }}"><input type="hidden" name="expected_revision" value="{{ task.revision }}"><label>复核状态<select name="new_status"><option value="unknown">未知</option><option value="met">满足</option>{% if c.check_id not in ['Q02'] %}<option value="partial">部分满足</option>{% endif %}<option value="not_met">不满足</option></select></label><label>复核理由<textarea name="reason" required maxlength="2000" placeholder="说明原文依据或确认未披露的检查过程"></textarea></label><button type="submit" {% if busy %}disabled{% endif %} aria-label="保存{{ check_names.get(c.check_id, c.check_id) }}复核">保存本项复核</button></form>
+  </details>{% else %}<p class="muted">{{ '当前没有待复核项。' if group_key == 'pending' else '尚无已复核项。' }}</p>{% endfor %}
+  </details>{% endfor %}
+  </section>
 
 </aside>
 </div>

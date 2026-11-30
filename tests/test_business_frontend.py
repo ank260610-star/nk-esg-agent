@@ -35,6 +35,48 @@ def test_no_task_does_not_fallback_to_mock():
     assert "data-operation=" not in html
 
 
+def test_review_groups_use_human_completion_and_plain_titles(tmp_path):
+    from test_review_dispositions import setup, submit
+    from esg_app.parse_repository import read_business, save_business
+    from esg_app.web_presentation import CHECK_NAMES
+    import re
+
+    app, client = setup(tmp_path)
+    assert set(CHECK_NAMES) == {c['check_id'] for c in app.state.rulebook['checks']}
+    assert submit(client).status_code == 200
+    response = client.get('/?task_id=t')
+    groups = response.context['review_groups']
+    # Audited lack of public evidence completes review, but stays unknown.
+    assert next(c for c in groups['completed'] if c['check_id'] == 'C01')['status'] == 'unknown'
+    # A target without explicit user selection must still await review.
+    assert 'T01' in {c['check_id'] for c in groups['pending']}
+    assert response.text.index('data-review-group="pending"') < response.text.index('data-review-group="completed"')
+    assert '<details class="review-group" data-review-group="pending">' in response.text
+    assert '<details class="review-group" data-review-group="completed">' in response.text
+    summaries = re.findall(r'<details class="check-card"><summary>(.*?)</summary>', response.text, re.S)
+    assert any('运营碳排放总量与强度' in s for s in summaries)
+    assert all('C01' not in s and 'E01' not in s for s in summaries)
+    assert '规则编号：C01' in response.text and '已核查 · 资料不足' in response.text
+    # Changed evidence/assessment reopens the review rather than hiding it as done.
+    with app.state.tasks.transaction() as db:
+        state = read_business(db, 't')
+        state['checks'][0]['reason'] = '原结论已变更，需重新核对'
+        state['checks'][1]['is_current'] = False
+        save_business(db, 't', state)
+    groups = client.get('/?task_id=t').context['review_groups']
+    assert {'C01', 'C02'} <= {c['check_id'] for c in groups['pending']}
+
+
+def test_explicit_reopen_moves_review_back_to_pending(tmp_path):
+    from test_review_dispositions import setup, submit
+    app, client = setup(tmp_path)
+    assert submit(client).status_code == 200
+    assert submit(client, expected_revision=1, decision='reopen', reason='有新材料，重新核查').status_code == 200
+    groups = client.get('/?task_id=t').context['review_groups']
+    assert 'C01' in {c['check_id'] for c in groups['pending']}
+    assert 'C01' not in {c['check_id'] for c in groups['completed']}
+
+
 def test_zero_empty_null_and_precision_remain_distinct():
     assert present("0") == "0"
     assert present("0.1300") == "0.1300"

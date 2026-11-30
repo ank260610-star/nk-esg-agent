@@ -34,7 +34,7 @@ from .scoring import load_rulebook, score_checks as do_score
 from .review import ReviewStore, ReviewCommand, apply_review as do_review, ReviewError
 from .exports import ArtifactStore
 from .export_service import ExportService
-from .web_presentation import STATUS_LABELS, METRIC_NAMES, present, percent, points, evidence_view
+from .web_presentation import STATUS_LABELS, METRIC_NAMES, CHECK_NAMES, present, percent, points, evidence_view
 from .rules_registry import ALL_CHECK_IDS
 from .write_service import WriteService, WRITES, envelope, validate
 from .metric_review import apply_metric_review, audit_events
@@ -569,6 +569,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         with app.state.tasks.transaction() as db:
             disposition_state = read_business(db, task_id) if task_id else dict(records=[], checks=[])
         disposition_map = {(d['target_type'], d['target_id']): d for d in visible_dispositions(disposition_state)}
+        from .review_dispositions import review_complete
+        review_groups = {'pending': [], 'completed': []}
+        for check in checks:
+            complete = check.get('is_current', True) and review_complete(business, check, 'check')
+            review_groups['completed' if complete else 'pending'].append(check)
         from .financial_insights import build_financial_insights
         financial_insights = build_financial_insights(
             records, comparisons, checks, insight_evidence,
@@ -594,6 +599,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "evidence_by_id": evidence_by_id,
             "records": records,
             "checks": checks,
+            "review_groups": review_groups,
+            "check_names": CHECK_NAMES,
             "score": score,
             "comparisons": comparisons,
             "runs": list(reversed(app.state.runs.list_for_task(task_id))) if task_id else [],
