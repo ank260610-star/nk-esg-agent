@@ -608,7 +608,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "check_ids": list(ALL_CHECK_IDS),
             "report_metadata": report_metadata,
             "metric_names": METRIC_NAMES,
-            "is_fixture": (results or {}).get("task", {}).get("is_fixture") is True,
+            "is_fixture": (results or {}).get("task", {}).get("is_fixture") is True or getattr(app.state, 'offline_fixture', False),
             "rule_titles": {c['check_id']: c['title'] for c in app.state.rulebook['checks']},
             "runner_available": app.state.agent_starter is not None,
             "public_mode": settings.public_mode,
@@ -628,7 +628,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if request.headers.get('x-agent-token') or request.headers.get('authorization', '').lower().startswith('bearer '):
             return JSONResponse(status_code=403, content=error_envelope('FORBIDDEN', 'User session required'))
         response = templates.TemplateResponse(request, 'upload.html', {
-            'runner_available': app.state.agent_starter is not None, 'public_mode': settings.public_mode})
+            'runner_available': app.state.agent_starter is not None, 'public_mode': settings.public_mode,
+            'is_fixture': getattr(app.state, 'offline_fixture', False)})
         response.headers['Cache-Control'] = 'no-store'
         if not settings.public_mode:
             actor = request.headers.get('x-user') or request.cookies.get('esg_user') or 'local_user'

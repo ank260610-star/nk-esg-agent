@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>澄境 · 环境披露业务工作台</title>
-<link rel="stylesheet" href="/static/business.css?v=review-groups-1"><link rel="stylesheet" href="/static/workspace.css?v=review-groups-1"><script type="module" src="/static/js/business.js?v=glass-1"></script>
+<link rel="stylesheet" href="/static/business.css?v=review-groups-1"><link rel="stylesheet" href="/static/workspace.css?v=upload-dialog-1"><script type="module" src="/static/js/business.js?v=glass-1"></script>
+<script type="module" src="/static/js/report-upload.js?v=dialog-1"></script>
 </head>
 <body>
 <a class="skip" href="#metrics">跳到指标与证据</a>
@@ -11,7 +12,7 @@
 <div id="feedback" role="status" aria-live="polite" hidden></div>
 <div id="business-root" data-task-id="{{ task.task_id if task else '' }}" data-revision="{{ task.revision if task else '' }}">
 {% if not task %}
-<main class="empty panel"><h1>报告导入与任务</h1><p>当前没有任务可供查看。上传企业 PDF 并选择指标年度，创建属于当前用户的分析任务。</p><a href="/reports/new">上传 PDF，创建任务</a><p>资料不足时保留未知项，展示证据覆盖率、参考分及区间，不强行生成最终分。</p></main>
+<main class="empty panel"><h1>报告导入与任务</h1><p>当前没有任务可供查看。上传企业 PDF 并选择指标年度，创建属于当前用户的分析任务。</p><a class="upload-entry" href="/reports/new" data-upload-open aria-haspopup="dialog" aria-controls="upload-dialog">上传 PDF，创建任务</a><p>资料不足时保留未知项，展示证据覆盖率、参考分及区间，不强行生成最终分。</p></main>
 {% else %}
 {% set latest = runs[0] if runs else none %}
 {% set run_status = latest.status.value if latest else '' %}
@@ -43,6 +44,7 @@
     <button type="button" data-nav-panel="claims" aria-controls="claims" aria-label="风险核查" title="风险核查"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 8 3v6c0 4-4 7-8 9-4-2-8-5-8-9V6zM12 8v5m0 3h.01"/></svg><span class="sidebar-label">风险核查</span></button>
     <button type="button" data-nav-panel="questions" aria-controls="questions" aria-label="问答记录" title="问答记录"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-6 3V6a2 2 0 0 1 2-2ZM7 9h10M7 13h6"/></svg><span class="sidebar-label">问答记录</span></button>
   </nav>
+  <a class="upload-entry" href="/reports/new" data-upload-open aria-label="上传报告" aria-haspopup="dialog" aria-controls="upload-dialog" title="上传报告"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M4 15v5h16v-5"/></svg><span class="sidebar-label">上传报告</span></a>
   <div id="sidebar-content">
   <p class="task-context">{{ task.selected_years|join(' / ') or '年度待补齐' }}<span class="badge">版本 {{ task.revision }}</span></p>
   <details class="task-meta"><summary>任务详情</summary><div class="task-id">{{ task.task_id }}</div>
@@ -52,7 +54,7 @@
   <article class="report-card"><strong>{{ report.company_name|present }}</strong><p>{{ report.report_year|present }}年度报告</p><details class="report-meta"><summary>报告信息</summary><small>报告ID：{{ report.report_id }}</small><small>SHA-256：{{ report.sha256|present }}</small><small>解析版本：{{ report.parser_version|present }}</small></details>{% for issue in report.issues|default([]) %}<p class="warn">{{ '探测页未发现文字层，可能需要OCR；以完整解析结果为准。' if issue.code == 'NO_TEXT_LAYER' else issue.message }}</p>{% endfor %}<a href="/api/reports/{{ report.report_id|urlencode }}/pdf#page=1" target="_blank" rel="noopener">查看登记PDF</a></article>
   {% else %}<p class="muted">报告元数据待补齐。</p>{% endfor %}
   <p class="muted">绑定报告：{{ report_ids|join('、') or '未登记' }}</p>
-  <a href="/reports/new">报告导入：上传新PDF，创建独立任务</a>
+
   <div class="sidebar-bottom"><p>自建试验规则，非官方评分。</p><p>{{ '公网内测由认证网关保护，模型预算为0。' if public_mode else '本地用户会话仅供原型调试，不能作为公网认证。' }}</p></div>
   </div>
 </aside>
@@ -195,6 +197,7 @@
 </div>
 {% endif %}
 </div>
+<dialog id="upload-dialog" class="upload-dialog" aria-labelledby="upload-heading"><div class="drawer-heading"><h2 id="upload-heading">上传报告</h2><button type="button" data-upload-close aria-label="关闭上传面板">关闭</button></div><div class="upload-body"><p class="upload-steps">上传报告 → 核对任务 → 启动分析</p><p>报告导入成功后自动打开新任务。请先保存当前任务的修改；关闭面板会保留本次已填写内容。</p>{% include 'upload_form.html' %}<noscript><a href="/reports/new">前往独立上传页面</a></noscript></div></dialog>
 <dialog id="evidence-dialog" aria-labelledby="evidence-heading"><div class="drawer-heading"><h2 id="evidence-heading">证据查看</h2><button type="button" id="close-evidence">关闭证据</button></div><div class="drawer-body"><p id="evidence-meta"></p><pre id="evidence-text"></pre><p id="pdf-status" role="status"></p><a id="pdf-link" target="_blank" rel="noopener">新窗口查看原件</a><iframe id="pdf-frame" title="登记报告原件" hidden></iframe><p class="muted">PDF物理页与印刷页分别显示；浏览器未跳页时请手动定位。指标修正以服务端复核接口为准。</p></div></dialog>
 <footer>本地业务工作台 · 所有评分、复核和导出以服务端版本为准</footer>
 </body></html>

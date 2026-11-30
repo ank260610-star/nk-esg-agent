@@ -24,6 +24,7 @@ def fixture_app(directory: Path, uncertain_first=False):
             database_path=str(directory / "fixture.sqlite3"), harness_enabled=False
         )
     )
+    app.state.offline_fixture = True
     task_id = "offline_browser_fixture"
     report_id = "fixture_report"
     app.state.tasks.register_task(

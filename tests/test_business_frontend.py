@@ -35,6 +35,24 @@ def test_no_task_does_not_fallback_to_mock():
     assert "data-operation=" not in html
 
 
+def test_workbench_embeds_shared_upload_form_with_standalone_fallback():
+    client = build_client()
+    html = client.get('/?task_id=task_web').text
+    assert 'href="/reports/new" data-upload-open' in html
+    assert 'aria-controls="upload-dialog"' in html
+    assert 'id="upload-dialog" class="upload-dialog" aria-labelledby="upload-heading"' in html
+    assert html.count('id="report-upload"') == 1
+    assert 'report-upload.js?v=dialog-1' in html
+    assert '关闭面板会保留本次已填写内容' in html
+    standalone = client.get('/reports/new').text
+    for field in ['company_name', 'report_year', 'years', 'file']:
+        assert f'name="{field}"' in html and f'name="{field}"' in standalone
+    assert 'action="/reports/upload"' in html and 'action="/reports/upload"' in standalone
+    client.app.state.offline_fixture = True
+    assert '当前为离线界面验收环境' in client.get('/reports/new').text
+    assert '离线测试夹具 · 非真实分析' in client.get('/?task_id=task_web').text
+
+
 def test_review_groups_use_human_completion_and_plain_titles(tmp_path):
     from test_review_dispositions import setup, submit
     from esg_app.parse_repository import read_business, save_business

@@ -3,25 +3,12 @@
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>上传企业报告 · 澄境</title>
 <link rel="stylesheet" href="/static/business.css?v=glass-1"><link rel="stylesheet" href="/static/workspace.css?v=glass-1">
-<script type="module" src="/static/js/report-upload.js?v=upload-1"></script></head>
+<script type="module" src="/static/js/report-upload.js?v=dialog-1"></script></head>
 <body>
 <header class="topbar"><a class="brand" href="/">◉ 澄境</a><span>上传企业报告</span></header>
 <main class="empty panel">
 <h1>上传 PDF，创建分析任务</h1>
 <p>请选择企业公开报告，并核对企业名称、报告年度及需要整理的指标年度。上传后先核对任务，再点击“启动分析”。</p>
-<form id="report-upload" action="/reports/upload" method="post" enctype="multipart/form-data">
-<label>企业名称<input name="company_name" required maxlength="200" autocomplete="organization"></label>
-<label>报告年度<input name="report_year" type="number" min="1900" max="2100" required placeholder="例如：2024"></label>
-<label>指标年度（1至2个，不晚于报告年度）<input name="years" required maxlength="30" placeholder="例如：2023, 2024"></label>
-<label>报告 PDF<input name="file" type="file" accept=".pdf,application/pdf" required></label>
-<p class="muted">每份最多50 MiB、300页。加密或损坏文件不支持；扫描件缺少文字层时保留解析限制，不将数据填成0。企业与年度由你填写，仍须核对原文。</p>
-<button type="submit">上传并创建任务</button>
-</form>
-<p id="upload-feedback" role="status" aria-live="polite"></p>
-<a id="uploaded-task" hidden>打开已创建任务</a>
-{% if public_mode %}<p class="warn">当前公网内测保持模型预算为0。可上传、保存和查看任务；自动模型整理与分析仍需在已授权的运行环境执行。</p>
-{% elif not runner_available %}<p class="warn">当前未配置分析宿主。上传可正常保存；配置运行宿主和已授权预算后，可在任务中启动分析。</p>
-{% else %}<p class="muted">启动分析将使用服务端已授权的共享预算；触及检查点或用量不明会暂停，保留原会话。</p>{% endif %}
-<p>评分采用项目自建披露质量规则。资料不足时展示未知项、证据覆盖率、已判定项参考分和可能区间；覆盖不全时不生成最终分。模型结果与人工确认分开展示。</p>
+{% include 'upload_form.html' %}
 <noscript>请启用 JavaScript 以安全提交和核对上传结果。</noscript>
 </main></body></html>
