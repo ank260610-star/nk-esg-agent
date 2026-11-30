@@ -1,0 +1,43 @@
+{
+  "assessment_status": "blocked",
+  "probe_assertions_passed": true,
+  "runtime": {
+    "python": "3.14.6",
+    "system": "Darwin",
+    "machine": "arm64"
+  },
+  "retained_directory_http": [
+    200,
+    200,
+    200,
+    200,
+    200
+  ],
+  "replacement_directory_http": [
+    404,
+    404,
+    404,
+    404,
+    404
+  ],
+  "interrupted_background_thread": {
+    "persisted_status": "running",
+    "new_run_http": 409,
+    "error": "RUN_BUSY"
+  },
+  "public_gate": {
+    "forged_identity": 401,
+    "trusted_identity": 200,
+    "other_owner": 404,
+    "model_disabled": 403
+  },
+  "remaining": [
+    "Durable database and file storage",
+    "Interrupted-run reconciliation and SDK recovery",
+    "Worker/DO authenticated routing",
+    "Cloudflare deployment and lifecycle smoke test"
+  ],
+  "real_model_calls": 0,
+  "cloud_resources_created": false,
+  "scope": "Local isolated application probe; no container or Cloudflare lifecycle claim"
+}
