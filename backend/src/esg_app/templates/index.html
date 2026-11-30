@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>澄境 · 环境披露业务工作台</title>
-<link rel="stylesheet" href="/static/business.css?v=upload-1"><script type="module" src="/static/js/business.js?v=save-lifecycle-1"></script>
+<link rel="stylesheet" href="/static/business.css?v=financial-1"><script type="module" src="/static/js/business.js?v=save-lifecycle-1"></script>
 </head>
 <body>
 <a class="skip" href="#metrics">跳到指标与证据</a>
@@ -47,6 +47,22 @@
 </aside>
 <main class="analysis" tabindex="0">
   <div class="panel-heading"><div><div class="section-label">ANALYSIS</div><h2>指标与证据</h2></div><button type="button" data-refresh>刷新任务</button></div>
+  <section class="insight-card" aria-labelledby="enterprise-insights">
+    <h2 id="enterprise-insights">企业判断与金融研究建议</h2>
+    <dl><dt>当前环境表现</dt><dd>{{ financial_insights.performance.label }}</dd>
+    <dt>绿色转型潜力</dt><dd>{{ financial_insights.transition_potential.label }}</dd></dl>
+    <p>{{ financial_insights.performance.explanation }}</p>
+    <p>{{ financial_insights.transition_potential.explanation }}</p>
+    {% for eid in financial_insights.transition_potential.evidence_ids %}{% set ev = evidence_by_id.get(eid) %}{% if ev and ev.viewer_url %}<a class="evidence-link" data-evidence="{{ eid }}" href="{{ ev.viewer_url }}" target="_blank" rel="noopener">目标证据 · PDF p{{ ev.pdf_page }}</a>{% endif %}{% endfor %}
+    {% for t in financial_insights.trends %}<article class="insight-trend"><h3>{{ t.title }}</h3><p>{{ t.period|join('→') }} · 区间变化率 {{ t.percent_change }}%</p><p class="muted">{{ t.explanation }}</p>
+    {% for eid in t.evidence_ids %}{% set ev = evidence_by_id.get(eid) %}{% if ev and ev.viewer_url %}<a class="evidence-link" data-evidence="{{ eid }}" href="{{ ev.viewer_url }}" target="_blank" rel="noopener">{{ eid }} · PDF p{{ ev.pdf_page }}</a>{% endif %}{% endfor %}</article>{% endfor %}
+    {% for a in financial_insights.actions %}<details class="insight-action" {% if a.priority == 'P0' %}open{% endif %}><summary>{{ '优先核查' if a.priority == 'P0' else '后续核查' }} · {{ a.title }}</summary>
+    <p>依据：{% for t in a.basis %}{{ t.title }}{% if not loop.last %}；{% endif %}{% else %}当前资料不足，待核查{% endfor %}</p>
+    <p>条件性金融影响：{{ a.conditional_impact }}</p><p><strong>下一步：</strong>{{ a.next_step }}</p><p class="muted">所需材料：{{ a.required_materials|join('；') }}</p>
+    {% for eid in a.evidence_ids %}{% set ev = evidence_by_id.get(eid) %}{% if ev and ev.viewer_url %}<a class="evidence-link" data-evidence="{{ eid }}" href="{{ ev.viewer_url }}" target="_blank" rel="noopener">{{ eid }} · PDF p{{ ev.pdf_page }}</a>{% endif %}{% endfor %}</details>{% endfor %}
+    <details class="insight-action"><summary>补充资料与判断限制</summary><ul>{% for m in financial_insights.material_requests %}<li><strong>{{ m.title }}</strong> · {{ m.status }}<p>{{ m.purpose }}</p></li>{% endfor %}</ul>{% for limit in financial_insights.limitations %}<p class="muted">{{ limit }}</p>{% endfor %}</details>
+    <small>随当前任务版本生成 · revision {{ financial_insights.revision }} · {{ financial_insights.version }}</small>
+  </section>
   <section class="run-card" aria-label="运行状态">
     <div><h3>智能体运行</h3><span class="status">{{ run_status|status_label if run_status else '尚未运行' }}</span></div>
     {% if run_status == 'waiting_review' %}<p class="warn">当前暂停，等待人工处理。请查看原文后逐项确认指标及检查建议，或记录公开资料不足及使用限制；继续原会话不代表已满足整链验收。</p>

@@ -19,6 +19,8 @@ import uuid
 from pathlib import Path
 from typing import Optional
 
+from .financial_insights import build_financial_insights
+
 # 只有中段为负号且整体是合法数值时才视为数字（不加引号）。
 _NUMERIC_RE = re.compile(r"^-?(?:\d[\d,]*)?(?:\.\d+)?$")
 _FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
@@ -149,7 +151,7 @@ class ArtifactStore:
 def _render_markdown(task_id: str, revision: int, records: list[dict],
                      score: dict, checks: list[dict], comparisons: list[dict],
                      evidence: list[dict], rule_version: str,
-                     report_meta: list[dict]) -> str:
+                     report_meta: list[dict], financial_insights: dict) -> str:
     lines = [
         "# ESG 披露质量分析报告（自建试验规则）",
         "",
@@ -202,10 +204,31 @@ def _render_markdown(task_id: str, revision: int, records: list[dict],
     if not unresolved:
         lines.append("- （无）")
 
-    lines += ["", "## 六、金融影响假设（条件性）", "",
-              "- 本报告只评价环境信息披露质量；不输出企业造假判断、合规结论或投资建议。",
-              "- 财务影响仅在用户提供可核对财务背景且明确假设时，作为条件性线索呈现。",
-              "", "## 七、来源与局限", "",
+    lines += ["", "## 六、企业判断与金融研究建议", "",
+              f"- 分析版本：{financial_insights['version']}｜revision：{financial_insights['revision']}",
+              f"- 当前表现：{financial_insights['performance']['label']}",
+              f"- 判断边界：{financial_insights['performance']['explanation']}",
+              f"- 转型潜力：{financial_insights['transition_potential']['label']}",
+              f"- 目标依据：{financial_insights['transition_potential']['explanation']}",
+              f"- 目标证据：{'、'.join(financial_insights['transition_potential']['evidence_ids']) or '待补齐'}"]
+    for trend in financial_insights['trends']:
+        lines += [f"- 已核对计算：{trend['title']}｜{trend['period'][0]}→{trend['period'][1]}"
+                  f"｜区间变化率 {trend['percent_change']}%｜比较 {trend['comparison_id']}"
+                  f"｜记录 {'、'.join(trend['record_ids'])}｜证据 {'、'.join(trend['evidence_ids'])}",
+                  f"  - 限制：{trend['explanation']}"]
+    for action in financial_insights['actions']:
+        priority = '优先核查' if action['priority'] == 'P0' else '后续核查'
+        lines += ["", f"### {priority} · {action['title']}", "",
+                  f"- 依据：{'；'.join(t['title'] for t in action['basis']) or '当前资料不足，待核查'}",
+                  f"- 条件性影响：{action['conditional_impact']}",
+                  f"- 下一步：{action['next_step']}",
+                  f"- 所需材料：{'；'.join(action['required_materials'])}",
+                  f"- 证据：{'、'.join(action['evidence_ids']) or '待补齐，不作为企业事实'}"]
+    lines += ["", "### 补充资料清单", ""]
+    for material in financial_insights['material_requests']:
+        lines.append(f"- {material['title']}（{material['status']}）：{material['purpose']}")
+    lines += [f"- {limit}" for limit in financial_insights['limitations']]
+    lines += ["", "## 七、来源与局限", "",
               "- 来源：登记报告的 PDF 证据（页码见证据登记），规则来源多为待核实的定位线索。",
               "- 局限：解析失败≠未披露；unknown 不计 0 分；N/A 仅人工确认后生效；"
               "单一报告样本不代表行业普遍情况。", ""]
@@ -249,12 +272,17 @@ def build_export_bundle(task_id: str, expected_revision: int, current_revision: 
                         records: list[dict], score: dict, checks: list[dict],
                         comparisons: list[dict], evidence: list[dict],
                         rule_version: str, report_meta: list[dict],
-                        store: ArtifactStore, review_dispositions: list[dict] | None = None) -> dict:
+                        store: ArtifactStore, review_dispositions: list[dict] | None = None,
+                        selected_years: list[int] | None = None) -> dict:
     """生成三格式同版本产物；revision 不符则拒绝（409）。"""
     if expected_revision != current_revision:
         raise ExportError("REVISION_CONFLICT",
                           f"expected {expected_revision}, current {current_revision}")
     review_dispositions = review_dispositions or []
+    financial_insights = build_financial_insights(
+        records, comparisons, checks, evidence, current_revision,
+        review_dispositions=review_dispositions, selected_years=selected_years,
+    )
     json_payload = {
         "task_id": task_id,
         "revision": current_revision,
@@ -273,6 +301,7 @@ def build_export_bundle(task_id: str, expected_revision: int, current_revision: 
             for e in evidence
         ],
         "financial_impact": "条件性线索，未输出投资建议或合规结论",
+        "financial_insights": financial_insights,
         "limitations": ["解析失败不等于未披露", "unknown 不计 0 分",
                         "N/A 须人工确认", "单一样本不代表行业"],
     }
@@ -284,7 +313,7 @@ def build_export_bundle(task_id: str, expected_revision: int, current_revision: 
     contents = [
         ("markdown", "text/markdown", "md",
          _render_markdown(task_id, current_revision, records, score, checks,
-                          comparisons, evidence, rule_version, report_meta) + "\n".join(disposition_lines)),
+                          comparisons, evidence, rule_version, report_meta, financial_insights) + "\n".join(disposition_lines)),
         ("csv", "text/csv", "csv", _render_csv(records, review_dispositions)),
         ("json", "application/json", "json",
          json.dumps(json_payload, ensure_ascii=False, indent=2, default=str)),
