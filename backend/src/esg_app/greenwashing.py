@@ -188,7 +188,7 @@ def screen_green_claims(evidence, financial_insights, records):
         version=VERSION, revision=financial_insights['revision'], status_counts=counts,
         summary=('尚无可扫描的正文证据，暂无法核查绿色声明' if not coverage['text_sources'] else
                  '发现待核查的声明与指标不一致线索' if counts['potential_inconsistency'] else
-                 '已提取声明，需进一步核查支持依据' if findings else '当前已解析文本未检出规则覆盖的绿色声明'),
+                 '已识别待核查的环保声明，需结合原文核对支持依据' if findings else '当前已解析文本未检出规则覆盖的绿色声明'),
         findings=findings[:MAX_CARDS], coverage=coverage,
         limitations=[
             '本功能为报告内部、中文规则筛查；候选声明和风险线索均需人工核查，不作漂绿或违法认定。',

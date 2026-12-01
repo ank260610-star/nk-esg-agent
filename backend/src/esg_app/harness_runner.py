@@ -86,6 +86,7 @@ def run_agent(
     token: str = "",
     task_id: str = "",
     resume: bool = False,
+    cancel_check=None,
 ):
     """真实运行入口：缺密钥时明确失败，不返回模拟结果。"""
     if not os.environ.get("DEEPSEEK_API_KEY"):
@@ -93,10 +94,41 @@ def run_agent(
     from deepseek_harness import DeepSeekHarness  # 延迟导入，离线测试不需要 SDK
 
     from .budget_provider import sdk_gateway
-    with sdk_gateway(os.environ['DEEPSEEK_API_KEY']) as (base_url, gateway_token):
+    import threading
+    cancel_check = cancel_check or (lambda: False)
+    if cancel_check():
+        raise RuntimeError('Run cancellation requested')
+    with sdk_gateway(os.environ['DEEPSEEK_API_KEY'], cancel_check=cancel_check) as (base_url, gateway_token):
         kwargs = build_sdk_kwargs(settings, token=token, task_id=task_id)
         kwargs['env']['DSH_API_KEY'] = ''
-        with DeepSeekHarness(**kwargs, base_url=base_url, api_key=gateway_token) as harness:
+        harness = DeepSeekHarness(**kwargs, base_url=base_url, api_key=gateway_token)
+        stopped = threading.Event()
+        watcher = None
+        closed = False
+        def watch():
+            nonlocal closed
+            while not stopped.wait(0.2):
+                if cancel_check():
+                    # Public SDK close owns/reaps only this run's runtime subprocess.
+                    harness.close()
+                    closed = True
+                    return
+        try:
+            harness.start()
+            if cancel_check():
+                raise RuntimeError('Run cancellation requested')
+            watcher = threading.Thread(target=watch, daemon=True)
+            watcher.start()
             if resume:
-                return harness.resume_session(session_id).run(prompt)
-            return harness.run(prompt, session_id=session_id)
+                result = harness.resume_session(session_id).run(prompt)
+            else:
+                result = harness.run(prompt, session_id=session_id)
+            if cancel_check():
+                raise RuntimeError('Run cancellation requested')
+            return result
+        finally:
+            stopped.set()
+            if watcher:
+                watcher.join()
+            if not closed:
+                harness.close()

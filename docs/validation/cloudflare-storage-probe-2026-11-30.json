@@ -1,0 +1,19 @@
+{
+  "source_commit": "d5c918f0c4fe866751cefaedaaea8d4cc7d1146f",
+  "kind": "local filesystem simulation, NOT a Cloudflare deployment",
+  "retained_directory_restart": {
+    "task": 200,
+    "pdf": 200,
+    "exports": [200, 200, 200],
+    "run_status": "running",
+    "new_run_blocked_by_old_claim": true
+  },
+  "empty_directory_replacement": {
+    "task": 404,
+    "pdf": 404,
+    "exports": [404, 404, 404]
+  },
+  "real_model_calls": 0,
+  "cloud_resources_created": false,
+  "docker_build_verified": false
+}

@@ -199,3 +199,32 @@ def test_gateway_pause_reaches_host_without_sdk_retry(tmp_path, monkeypatch, fai
     assert b.snapshot()['charged_micro'] == 0
     with pytest.raises(BudgetBlocked):
         b.reserve('extractor', 1)
+
+
+def test_cancel_blocks_followup_without_refunding_an_inflight_request(tmp_path,monkeypatch):
+    from threading import Event
+    from concurrent.futures import ThreadPoolExecutor
+    monkeypatch.setenv('ESG_BUDGET_PATH',str(tmp_path/'cancel-cost.sqlite3'))
+    monkeypatch.setenv('ESG_BUDGET_CAP_MICRO','10000000')
+    entered,release,cancelled=Event(),Event(),Event()
+    calls=[]
+    def provider(p,key,t):
+        calls.append(p);entered.set();assert release.wait(3)
+        return json.dumps({'usage':{'prompt_tokens':100,'completion_tokens':10},'choices':[]}).encode(),'application/json'
+    with sdk_gateway('fake-key',transport=provider,cancel_check=cancelled.is_set) as (url,token):
+        def send():
+            req=Request(url+'/chat/completions',data=json.dumps(payload()).encode(),headers={'Authorization':'Bearer '+token})
+            return urlopen(req).status
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            first=pool.submit(send)
+            try:
+                assert entered.wait(2)
+                cancelled.set()
+                with pytest.raises(HTTPError) as exc:send()
+                assert exc.value.code==409
+                snapshot=ModelBudget(tmp_path/'cancel-cost.sqlite3').snapshot()
+                assert snapshot['reserved_micro']>0 and snapshot['charged_micro']==0
+            finally:release.set()
+            assert first.result()==200
+    snapshot=ModelBudget(tmp_path/'cancel-cost.sqlite3').snapshot()
+    assert len(calls)==1 and snapshot['charged_micro']==280 and snapshot['reserved_micro']==0

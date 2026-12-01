@@ -233,10 +233,15 @@ def _render_markdown(task_id: str, revision: int, records: list[dict],
     lines += ["", "## 七、漂绿风险线索核查", "",
               f"- {green_claims['summary']}",
               f"- 分析版本：{green_claims['version']}｜revision：{green_claims['revision']}",
-              f"- 正文证据扫描：{green_claims['coverage']['scanned_sources']}/{green_claims['coverage']['text_sources']}"
-              f"｜候选 {green_claims['coverage']['candidate_count']} 条｜展示 {green_claims['coverage']['displayed_count']} 条"]
-    if any(green_claims['coverage'][key] for key in ('candidate_limit_reached', 'text_truncated', 'display_truncated')):
-        lines.append('- 扫描或展示达到上限，请进一步人工核对未覆盖内容。')
+              f"- 已发现 {green_claims['coverage']['candidate_count']} 条待核查环保声明，当前展示 {green_claims['coverage']['displayed_count']} 条。",
+              '- 这些声明仅用于提示核查方向，不代表企业存在漂绿；需结合原文和支持证据逐条核实。',
+              f"- 已扫描本次解析得到的正文证据片段 {green_claims['coverage']['scanned_sources']}/{green_claims['coverage']['text_sources']} 条；这不代表完整报告均已覆盖。"]
+    if green_claims['coverage']['display_truncated']:
+        lines.append(f"- 另有 {green_claims['coverage']['candidate_count'] - green_claims['coverage']['displayed_count']} 条待核查声明未在本次导出展示。")
+    if green_claims['coverage']['candidate_limit_reached']:
+        lines.append('- 筛查达到数量上限，部分正文证据可能尚未扫描，请补充人工核查。')
+    if green_claims['coverage']['text_truncated']:
+        lines.append('- 部分较长正文未完整扫描，请结合原文补充核查。')
     for claim in green_claims['findings']:
         # Report text is untrusted: prevent active HTML, links or image markup in quotes.
         quote = re.sub(r'([\\`*_[\]{}!#|>])', r'\\\1', html.escape(claim['quote']))

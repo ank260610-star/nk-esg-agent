@@ -215,6 +215,7 @@ def normalized(text):
 
 
 UNIT_ALIASES = (
+    {"t", "吨"},
     {"tco2e", "吨二氧化碳当量"},
     {"mwh", "兆瓦时"},
     {"kwh", "千瓦时"},
@@ -239,6 +240,31 @@ def unit_identity(unit):
     return _canonical_factor(u)
 
 
+def unit_is_cited(raw_unit, text):
+    """Require a complete unit occurrence, including its magnitude prefix."""
+    unit = "".join(normalized(raw_unit).split())
+    if not unit:
+        return False
+    pattern = r"\s*".join(re.escape(char) for char in unit)
+    for match in re.finditer(pattern, text):
+        before, after = text[:match.start()], text[match.end():]
+        # A suffix inside 万吨/千吨, kt, or an English word is not a unit match.
+        if before and re.match(r"[a-z]", before[-1]):
+            continue
+        if re.search(r"[万亿千百十兆毫微纳公英美]\s*$", before):
+            continue
+        if re.search(r"(?<![a-z])[kmgtµu]\s+$", before):
+            continue
+        if after and re.match(r"[a-z0-9]", after[0]):
+            continue
+        if re.match(r"\s*/", after):
+            continue
+        if unit in ("吨", "t") and re.match(r"\s*(?:co2e|二氧化碳|标(?:准)?煤)", after):
+            continue
+        return True
+    return False
+
+
 def grounded(candidate, evidence):
     raw = candidate.get("raw_value")
     value = candidate.get("value")
@@ -261,5 +287,5 @@ def grounded(candidate, evidence):
         raw_unit
         and canonical
         and unit_identity(raw_unit) == unit_identity(canonical)
-        and "".join(normalized(raw_unit).split()) in "".join(text.split())
+        and unit_is_cited(raw_unit, text)
     )

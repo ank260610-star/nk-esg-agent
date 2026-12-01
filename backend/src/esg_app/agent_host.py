@@ -16,7 +16,7 @@ from .rules_registry import ALL_CHECK_IDS
 
 
 def make_agent_starter(app, sdk_run=run_agent):
-    def start(task_id, run_id, mode, request_data):
+    def execute(task_id, run_id, mode, request_data):
         if not os.environ.get("DEEPSEEK_API_KEY", "").strip():
             raise RuntimeError("DEEPSEEK_API_KEY is not configured")
         run = app.state.runs.get(run_id)
@@ -25,6 +25,8 @@ def make_agent_starter(app, sdk_run=run_agent):
             raise RuntimeError("Bound task is unavailable")
         token = secrets.token_urlsafe(32)
         app.state.tasks.issue_agent_token(task_id, token)
+        if not app.state.runs.bind_token(run_id, token_identity(token)):
+            return
         # 服务端把令牌绑定到已认证运行发起人；导出归属只信此绑定，不信模型参数。
         bound_run = app.state.runs.get(run_id)
         owner = getattr(bound_run, 'owner', None)
@@ -66,6 +68,7 @@ def make_agent_starter(app, sdk_run=run_agent):
                 token=token,
                 task_id=task_id,
                 resume=mode == "resume",
+                cancel_check=lambda: app.state.runs.get(run_id).cancel_requested,
             )
         except BudgetBlocked:
             run.status = RunStatus.WAITING_BUDGET
@@ -74,9 +77,15 @@ def make_agent_starter(app, sdk_run=run_agent):
             app.state.runs.save(run)
             return
         except Exception:
+            if app.state.runs.get(run_id).cancel_requested:
+                app.state.runs.cancel(run_id)
+                return
             raise RuntimeError(
                 "Harness execution failed; task outcome must be checked before retry"
             ) from None
+        if app.state.runs.get(run_id).cancel_requested:
+            app.state.runs.cancel(run_id)
+            return
         finish = getattr(result, "finish_reason", None)
         if finish == "aborted":
             app.state.runs.cancel(run_id)
@@ -146,5 +155,11 @@ def make_agent_starter(app, sdk_run=run_agent):
         limited = mode != 'question' and any(d['decision'] == 'insufficient_evidence'
                                                for d in visible_dispositions(state))
         app.state.runs.complete(run_id, answer, revision, with_limitations=limited)
+
+    def start(task_id, run_id, mode, request_data):
+        try:
+            return execute(task_id, run_id, mode, request_data)
+        finally:
+            app.state.runs.finish_worker(run_id)
 
     return start

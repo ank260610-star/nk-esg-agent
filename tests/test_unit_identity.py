@@ -88,3 +88,55 @@ def test_grounded_rejects_wrong_denominator():
         "evidence_ids": ["ev1"],
     }
     assert grounded(candidate, {"ev1": {"text": EVIDENCE_TEXT}}) is False
+
+
+def test_water_mass_unit_alias_is_grounded_without_conversion():
+    # Synthetic evidence isolates the unit branch, not any live report/year.
+    candidate = dict(raw_value='1,234.50',value='1234.50',raw_unit='吨',
+                     canonical_unit='t',evidence_ids=['synthetic'])
+    evidence = {'synthetic':{'text':'合成表格：2024 总耗水量 1,234.50 吨'}}
+    assert unit_identity('吨') == unit_identity('t')
+    assert grounded(candidate,evidence)
+    candidate.update(raw_unit='t',canonical_unit='吨')
+    assert grounded(candidate,{'synthetic':{'text':'合成表格：2024 总耗水量 1,234.50 t'}})
+
+
+@pytest.mark.parametrize('canonical',['万吨','kg','m3','t/万元营收'])
+def test_water_mass_alias_does_not_convert_scale_volume_or_denominator(canonical):
+    candidate = dict(raw_value='1234.50',value='1234.50',raw_unit='吨',
+                     canonical_unit=canonical,evidence_ids=['synthetic'])
+    assert not grounded(candidate,{'synthetic':{'text':'合成表格：2024 总耗水量 1234.50 吨'}})
+
+
+def test_water_mass_alias_still_requires_matching_value_and_unit_in_citation():
+    candidate = dict(raw_value='1234.50',value='1234.50',raw_unit='吨',
+                     canonical_unit='t',evidence_ids=['synthetic'])
+    assert not grounded(candidate,{'synthetic':{'text':'合成表格：2024 总耗水量 1234.50'}})
+    assert not grounded(candidate,{'synthetic':{'text':'合成表格：2024 总耗水量 9999.00 吨'}})
+
+
+@pytest.mark.parametrize('unit', ['万吨', '千吨', '百吨', '亿吨', '万 吨', '毫吨', 'kt', 'mt', 'k t', '吨二氧化碳当量'])
+def test_tonne_alias_rejects_different_or_prefixed_units_in_cited_text(unit):
+    raw_unit = 't' if unit in ('kt', 'mt', 'k t') else '吨'
+    candidate = dict(raw_value='1234.50', value='1234.50', raw_unit=raw_unit,
+                     canonical_unit='t', evidence_ids=['synthetic'])
+    assert not grounded(candidate, {'synthetic': {'text': f'合成表格：2024 总耗水量 1234.50 {unit}'}})
+
+
+@pytest.mark.parametrize('unit,text', [
+    ('吨', '合成表格：总耗水量1234.50吨'),
+    ('吨', '合成表格：总耗水量（单位：吨）1234.50'),
+    ('t', 'Total water consumption 1234.50 t'),
+    ('t', 'Unit: t 2024: 1234.50'),
+])
+def test_tonne_alias_accepts_explicit_header_or_value_units(unit, text):
+    candidate = dict(raw_value='1234.50', value='1234.50', raw_unit=unit,
+                     canonical_unit='t', evidence_ids=['synthetic'])
+    assert grounded(candidate, {'synthetic': {'text': text}})
+
+
+@pytest.mark.parametrize('text', ['合成表格：1234.50 吨/万元营收', 'Total water 1234.50 total'])
+def test_tonne_alias_rejects_ratio_unit_or_unit_letters_in_words(text):
+    candidate = dict(raw_value='1234.50', value='1234.50', raw_unit='t' if 'total' in text else '吨',
+                     canonical_unit='t', evidence_ids=['synthetic'])
+    assert not grounded(candidate, {'synthetic': {'text': text}})

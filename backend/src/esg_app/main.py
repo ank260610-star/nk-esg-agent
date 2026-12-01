@@ -589,6 +589,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         from .target_selection import catalogue
         with store.transaction() as db:
             target_candidates = catalogue(db, task_id) if task_id else []
+        from .run_progress import run_progress
+        task_runs = list(reversed(app.state.runs.list_for_task(task_id))) if task_id else []
+        progress = run_progress(app,task_runs[0]) if task_runs else None
+        from .review_workflow import build_review_workflow
+        review_workflow = build_review_workflow(business,records,checks,task_view,artifacts,
+            task_runs[0] if task_runs else None,app.state.agent_starter is not None,target_candidates) if task_view else None
         response = templates.TemplateResponse(request, "index.html", {
             "green_claims": green_claims,
             "financial_insights": financial_insights,
@@ -600,10 +606,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "records": records,
             "checks": checks,
             "review_groups": review_groups,
+            "review_workflow": review_workflow,
             "check_names": CHECK_NAMES,
             "score": score,
             "comparisons": comparisons,
-            "runs": list(reversed(app.state.runs.list_for_task(task_id))) if task_id else [],
+            "runs": task_runs,
+            "run_progress": progress,
             "artifacts": artifacts,
             "check_ids": list(ALL_CHECK_IDS),
             "report_metadata": report_metadata,
@@ -612,6 +620,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "rule_titles": {c['check_id']: c['title'] for c in app.state.rulebook['checks']},
             "runner_available": app.state.agent_starter is not None,
             "public_mode": settings.public_mode,
+            "authenticated_runtime": getattr(app.state, "authenticated_runtime", False),
             "target_candidates": target_candidates,
             "target_selection": business.get('target_selection'),
             "target_selection_events": business.get('target_selection_events', []),
@@ -902,20 +911,24 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             run = app.state.runs.create_queued(
                 task_id, session_id=session_id,
                 owner=('user:' + actor) if actor else None,
+                mode=mode,
             )
         except RuntimeError:
             return JSONResponse(status_code=409,content={**error_envelope('RUN_BUSY','Task already has an active run'),'task_id':task_id,'revision':rec.revision})
 
         def worker():
-            app.state.runs.mark_running(run.run_id)
             starter = app.state.agent_starter
             try:
+                if not app.state.runs.mark_running(run.run_id):
+                    return
                 if starter is None:
                     # 未注入真实宿主时不得假装成功：明确 failed（离线页面演示）
                     raise RuntimeError("agent runner not configured for this task")
                 starter(task_id, run.run_id, mode, prompt)
             except Exception as ex:
                 app.state.runs.fail(run.run_id, f"{type(ex).__name__}: {ex}")
+            finally:
+                app.state.runs.finish_worker(run.run_id)
 
         threading.Thread(target=worker, daemon=True).start()
         return {"ok": True,
@@ -923,24 +936,50 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                          "task_id": task_id, "revision": rec.revision},
                 "error": None, "task_id": task_id, "revision": rec.revision}
 
-    @app.get("/tasks/{task_id}/agent-runs/{run_id}")
-    def get_agent_run(task_id: str, run_id: str, request: Request,
-                      x_agent_token: str | None = Header(default=None),
-                      x_user: str | None = Header(default=None)):
-        denied = require_user_session(x_user, x_agent_token, request)
-        if denied:
-            return denied
+    def accessible_run(task_id, run_id, actor):
+        from .review_dispositions import can_review
+        rec = app.state.tasks.get(task_id)
+        if rec is None:
+            return JSONResponse(status_code=404,content=error_envelope('NOT_FOUND','task not found'))
+        if not can_review(rec.results, actor):
+            return JSONResponse(status_code=403,content=error_envelope('FORBIDDEN','task belongs to another user'))
         try:
             run = app.state.runs.get(run_id)
         except KeyError:
-            return JSONResponse(status_code=404, content=error_envelope("NOT_FOUND", "run not found"))
+            return JSONResponse(status_code=404,content=error_envelope('NOT_FOUND','run not found'))
         if run.task_id != task_id:
-            return JSONResponse(status_code=404, content=error_envelope("NOT_FOUND", "run not found"))
-        return {"ok": True,
-                "data": {"run_id": run.run_id, "task_id": run.task_id,
-                         "status": run.status.value, "answer": run.answer,
-                         "error": run.error, "revision": run.revision},
-                "error": None, "task_id": task_id}
+            return JSONResponse(status_code=404,content=error_envelope('NOT_FOUND','run not found'))
+        if run.owner and run.owner != 'user:' + actor:
+            return JSONResponse(status_code=403,content=error_envelope('FORBIDDEN','run belongs to another user'))
+        return run
+
+    def run_response(run):
+        from .run_progress import run_progress
+        return dict(ok=True,data=dict(run_id=run.run_id,task_id=run.task_id,status=run.status.value,
+                    answer=run.answer,error=run.error,revision=run.revision,cancel_requested=run.cancel_requested,
+                    progress=run_progress(app,run)),error=None,task_id=run.task_id)
+
+    @app.get('/tasks/{task_id}/agent-runs/{run_id}')
+    def get_agent_run(task_id: str, run_id: str, request: Request,
+                      x_agent_token: str | None = Header(default=None), x_user: str | None = Header(default=None)):
+        denied = require_user_session(x_user,x_agent_token,request)
+        if denied:
+            return denied
+        run = accessible_run(task_id,run_id,x_user or request.cookies.get('esg_user'))
+        return run if isinstance(run,JSONResponse) else run_response(run)
+
+    @app.post('/tasks/{task_id}/agent-runs/{run_id}/cancel')
+    async def cancel_agent_run(task_id: str, run_id: str, request: Request,
+                      x_agent_token: str | None = Header(default=None), x_user: str | None = Header(default=None)):
+        denied = require_user_session(x_user,x_agent_token,request)
+        if denied:
+            return denied
+        run = accessible_run(task_id,run_id,x_user or request.cookies.get('esg_user'))
+        if isinstance(run,JSONResponse):
+            return run
+        if await _read_submission(request) != {}:
+            return JSONResponse(status_code=422,content=error_envelope('INVALID_INPUT','Cancellation accepts an empty object only'))
+        return run_response(app.state.runs.request_cancel(run_id))
 
     from .public_gate import install_public_gate
     install_public_gate(app, settings)

@@ -71,7 +71,7 @@ def test_review_groups_use_human_completion_and_plain_titles(tmp_path):
     assert response.text.index('data-review-group="pending"') < response.text.index('data-review-group="completed"')
     assert '<details class="review-group" data-review-group="pending">' in response.text
     assert '<details class="review-group" data-review-group="completed">' in response.text
-    summaries = re.findall(r'<details class="check-card"><summary>(.*?)</summary>', response.text, re.S)
+    summaries = re.findall(r'<details class="check-card"><summary[^>]*>(.*?)</summary>', response.text, re.S)
     assert any('运营碳排放总量与强度' in s for s in summaries)
     assert all('C01' not in s and 'E01' not in s for s in summaries)
     assert '规则编号：C01' in response.text and '已核查 · 资料不足' in response.text

@@ -1,0 +1,15 @@
+# Disposable Linux verification image; not a deployable production configuration.
+FROM python:3.12-slim
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+WORKDIR /app
+COPY pyproject.toml README.md ./
+COPY backend ./backend
+RUN apt-get update && apt-get install -y --no-install-recommends git \
+    && rm -rf /var/lib/apt/lists/*
+RUN pip install --no-cache-dir '.[dev]' && useradd --uid 10001 --create-home verifier
+COPY contracts ./contracts
+COPY deploy ./deploy
+COPY tests ./tests
+COPY scripts ./scripts
+USER verifier
+CMD ["python", "scripts/probe_cloudflare_candidate.py"]

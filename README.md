@@ -4,12 +4,12 @@
 
 ## 当前进度
 
-截至 2026-11-29，PR #13 已合并到 main（合并提交 `bcfecfe`）。前端采用 HTML/CSS、少量 JavaScript 与 FastAPI/Jinja2，已接入业务后端及后台 Harness 宿主。
+截至 2026-12-01，PR #17 已合并到 main（合并提交 `0d51884`）；当前 codex 还包含待审核的部署与运行控制更新。前端采用 HTML/CSS、少量 JavaScript 与 FastAPI/Jinja2，已接入业务后端及后台 Harness 宿主。
 
 | 模块 | 已实现行为 |
 |---|---|
 | 报告上传 | 正式PDF上传页、用户归属任务创建、持久同键重放、文件与页数校验；上传后进入任务启动分析 |
-| 业务工作台 | 任务与运行状态、指标确认和人工修正、检查项复核、资料不足处置、复核历史 |
+| 业务工作台 | 真实处理步骤与计数、运行取消、单一指标复核入口、下一步待办定位、检查项复核、资料不足记录与历史 |
 | 证据与计算 | 登记 PDF 的物理页定位、持久解析与检索、六项指标校验、跨年比较、后端确定性评分 |
 | 业务一致性 | SQLite 持久化、任务版本、写入幂等、审计、派生结果与旧导出失效 |
 | Agent 接入 | 十个任务级领域工具、后台 SDK 宿主、人工复核暂停、原 session_id 恢复、有限制完成状态 |
@@ -19,7 +19,7 @@
 
 代码合并不等于部署更新或最终交付验收。部署版本、公网实机验收和真实模型运行证据须分别留档；仓库自动测试不能代替这些记录。新归属逻辑不会自动修复既有导出，旧产物需备份、逐条核对证据、预演后再限定迁移。
 
-当前代码最近验证记录为 **Python 629 passed、30 subtests passed、0 skipped；Node 前端 17/17**，见[核心碳目标选择验证记录](docs/validation/target-selection-2026-11-30.md)。上传与分析衔接的历史验证见[原记录](docs/validation/pdf-upload-2026-11-29.md)。归属专项 21 项及迁移限制见[导出归属审核记录](docs/validation/export-ownership-2026-11-29.md)。这些是对应代码版本的离线验证结果，不表示运行中的服务已升级。
+当前代码最近验证记录为 **Python 679 passed、30 subtests passed、0 skipped；Node 前端 26/26**，见[分析后的复核指引](docs/review-workflow.md)。运行控制的历史验证见[原记录](docs/run-progress-cancel.md)。核心目标选择的历史验证见[原记录](docs/validation/target-selection-2026-11-30.md)。上传与分析衔接的历史验证见[原记录](docs/validation/pdf-upload-2026-11-29.md)。归属专项 21 项及迁移限制见[导出归属审核记录](docs/validation/export-ownership-2026-11-29.md)。这些是对应代码版本的离线验证结果，不表示运行中的服务已升级。
 
 ## 本地快速体验
 
@@ -102,7 +102,7 @@ npm --prefix harness-plugin run check
 npm --prefix harness-plugin run build
 npm --prefix harness-plugin test
 .venv/bin/python -m pytest -q
-node --test tests/test_business_client.mjs tests/test_frontend_data.mjs tests/test_page_submit_recovery.mjs tests/test_report_upload.mjs
+node --test tests/test_business_client.mjs tests/test_frontend_data.mjs tests/test_page_submit_recovery.mjs tests/test_report_upload.mjs tests/test_run_cancel_client.mjs tests/test_review_navigation.mjs
 ```
 
 跨语言桥与预算网关测试需允许监听本机回环地址；测试使用合成提供器，不需要真实模型额度。只有本地依赖及运行环境齐全，才能复现全部检查；跳过项、缺失依赖和实机未验收范围应在交付记录中说明。

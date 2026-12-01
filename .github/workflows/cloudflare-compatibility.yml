@@ -1,0 +1,54 @@
+name: Cloudflare candidate compatibility (no deployment)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  linux-container:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build actual application and disposable verification images
+        run: |
+          docker build --platform linux/amd64 -f deploy/Dockerfile -t esg-app-candidate .
+          docker build --platform linux/amd64 -f deploy/Dockerfile.verify -t esg-cf-verify .
+      - name: Check actual application image
+        run: |
+          candidate="esg-candidate-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          trap 'docker rm -f "$candidate" >/dev/null 2>&1 || true' EXIT
+          docker run -d --name "$candidate" --network none --read-only --tmpfs /tmp:rw,size=128m \
+            --cap-drop ALL --security-opt no-new-privileges \
+            -e ESG_DATABASE_PATH=/tmp/candidate.sqlite3 esg-app-candidate
+          ready=0
+          for attempt in $(seq 1 30); do
+            if docker exec "$candidate" python -c 'import urllib.request; urllib.request.urlopen("http://127.0.0.1:8000/health", timeout=2)' >/dev/null 2>&1; then
+              ready=1
+              break
+            fi
+            sleep 1
+          done
+          test "$ready" = 1
+          docker exec "$candidate" python -c 'import urllib.request; from importlib.resources import files; assert files("esg_app").joinpath("templates/upload_form.html").is_file(); page=urllib.request.urlopen("http://127.0.0.1:8000/reports/new", timeout=3).read().decode(); assert "report-upload" in page; js=urllib.request.urlopen("http://127.0.0.1:8000/static/js/report-upload.js", timeout=3).read().decode(); assert "upload-dialog" in js; print("Actual image: HTTP health, upload page, shared template and JS verified")'
+      - name: Run Linux deployment-related regressions without external networking
+        run: |
+          docker run --rm --network none --read-only --tmpfs /tmp:rw,size=512m \
+            --cap-drop ALL --security-opt no-new-privileges esg-cf-verify \
+            python -m pytest -q -p no:cacheprovider tests/test_report_upload.py \
+            tests/test_export_ownership.py tests/test_public_gate.py tests/test_agent_host.py \
+            tests/test_beta_deploy_config.py tests/test_target_selection.py tests/test_user_backend.py \
+            tests/test_authenticated_runtime.py tests/test_prepare_model_backend.py
+      - name: Reproduce persistence and interrupted-run blockers
+        run: |
+          docker run --rm --network none --read-only --tmpfs /tmp:rw,size=512m \
+            --cap-drop ALL --security-opt no-new-privileges esg-cf-verify \
+            > cloudflare-candidate.json
+          python -c 'import json; r=json.load(open("cloudflare-candidate.json")); assert r["probe_assertions_passed"]; assert r["assessment_status"]=="blocked"; assert r["runtime"]["system"]=="Linux" and r["runtime"]["machine"]=="x86_64"'
+      - name: Save isolated probe evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: cloudflare-candidate-${{ github.sha }}
+          path: cloudflare-candidate.json

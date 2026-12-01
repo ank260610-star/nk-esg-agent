@@ -146,7 +146,7 @@ def completion(payload,key,timeout,role, *, budget=None, transport=upstream, pro
 
 
 @contextmanager
-def sdk_gateway(key, *, transport=upstream):
+def sdk_gateway(key, *, transport=upstream, cancel_check=None):
     budget=configured_budget();token=secrets.token_urlsafe(32)
     class Handler(BaseHTTPRequestHandler):
         def log_message(self,*args):pass
@@ -156,6 +156,8 @@ def sdk_gateway(key, *, transport=upstream):
             if not (messages or self.path in ('/chat/completions','/v1/chat/completions')) or not authenticated:
                 self.send_error(403);return
             try:
+                if cancel_check and cancel_check():
+                    self.send_error(409, 'Run cancellation requested');return
                 length=int(self.headers.get('Content-Length','0'))
                 if not 0<length<=MAX_REQUEST_BYTES:raise BudgetBlocked('Invalid request size')
                 payload=json.loads(self.rfile.read(length))

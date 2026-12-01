@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>澄境 · 环境披露业务工作台</title>
-<link rel="stylesheet" href="/static/business.css?v=review-groups-1"><link rel="stylesheet" href="/static/workspace.css?v=upload-dialog-1"><script type="module" src="/static/js/business.js?v=glass-1"></script>
+<link rel="stylesheet" href="/static/business.css?v=review-guidance-1"><link rel="stylesheet" href="/static/workspace.css?v=upload-dialog-1"><script type="module" src="/static/js/business.js?v=review-guidance-1"></script>
 <script type="module" src="/static/js/report-upload.js?v=dialog-1"></script>
 </head>
 <body>
@@ -20,18 +20,18 @@
 {% macro disposition_form(kind, identifier) %}
 {% set disposition = review_dispositions.get((kind, identifier)) %}
 {% if disposition %}<div class="warn"><strong>{{ '原处置已失效，限制仍保留，需重新核查' if disposition.needs_recheck else ('已人工核查，证据不足' if disposition.decision == 'insufficient_evidence' else '已人工确认') }}</strong><p>{{ disposition.reason }}</p>{% if disposition.limitations %}<p>使用限制：{{ disposition.limitations }}</p><p>缺失材料：{{ disposition.missing_material }}</p><p>检索范围：{{ disposition.search_scope }}</p>{% endif %}<small>{{ disposition.actor }} · {{ disposition.at }} · revision {{ disposition.revision }}</small></div>{% endif %}
-<details><summary>人工核查处置（不改原始数值）</summary>
-<p>核查结束与事实确定独立。技术提取错误应先修复；公开资料不足须记录过程与使用限制。</p>
+<details class="review-limitation"><summary>资料不足？记录缺失材料与使用限制</summary>
+<p>仅在仍不能确定事实时使用这里，无需再重复确认。提取错误应先在上方修正；查过原件仍缺资料，再记录已查范围、尚缺材料及使用限制。</p>
 <form data-operation="disposition" data-draft="disposition-{{ kind }}-{{ identifier }}" action="/tasks/{{ task.task_id|urlencode }}/review-dispositions" method="post">
 <input type="hidden" name="target_type" value="{{ kind }}"><input type="hidden" name="target_id" value="{{ identifier }}"><input type="hidden" name="expected_revision" value="{{ task.revision }}">
-<label>处置结论<select name="decision"><option value="insufficient_evidence">已核查，公开资料不足</option><option value="confirm">确认已披露事实或既有判断</option><option value="reopen">重新打开核查</option><option value="resolve">依据新增证据解除限制</option></select></label>
-<label>解除限制的新增证据ID（逗号或空格分隔；须已登记在本任务）<textarea name="resolution_evidence_ids"></textarea></label>
+<label>处置结论<select name="decision"><option value="insufficient_evidence">已核查，资料不足（保留未知与限制）</option><option value="reopen">重新打开已有核查</option><option value="resolve">有新增证据，解除原资料不足限制</option></select></label>
+<div data-resolution hidden><p>修正或确认数值不会自动解除原限制。请填写用于解除原资料不足限制的新增证据。</p><label>新增证据编号（只填本任务已登记的证据）<textarea name="resolution_evidence_ids" disabled></textarea></label></div>
 <label>复核理由<textarea name="reason" required maxlength="4000"></textarea></label>
 <label>已检索的报告版本、物理页与范围<textarea name="search_scope" maxlength="4000"></textarea></label>
 <label>尚缺材料<textarea name="missing_material" maxlength="4000"></textarea></label>
 <label>使用限制（如禁止确定同比、不得使用反推因子）<textarea name="limitations" maxlength="4000"></textarea></label>
-<p class="muted">选择“公开资料不足”时以上四项均必填。确认不能消除未知值；指标处置将使相关检查和旧比较过期，需重新核对。</p>
-<button type="submit" {% if busy %}disabled{% endif %}>保存人工核查处置</button></form></details>
+<p class="muted">选择“已核查，资料不足”时以上四项均必填。这会保留未知值与限制；指标处置将使相关检查和旧比较过期，需重新核对。</p>
+<button type="submit" {% if busy %}disabled{% endif %}>保存资料核查记录</button></form></details>
 {% endmacro %}
 <div class="workspace" data-run-id="{{ latest.run_id if latest else '' }}" data-run-status="{{ run_status }}">
 <aside class="sidebar" aria-label="报告与分析导航">
@@ -55,24 +55,41 @@
   {% else %}<p class="muted">报告元数据待补齐。</p>{% endfor %}
   <p class="muted">绑定报告：{{ report_ids|join('、') or '未登记' }}</p>
 
-  <div class="sidebar-bottom"><p>自建试验规则，非官方评分。</p><p>{{ '公网内测由认证网关保护，模型预算为0。' if public_mode else '本地用户会话仅供原型调试，不能作为公网认证。' }}</p></div>
+  <div class="sidebar-bottom"><p>自建试验规则，非官方评分。</p><p>{% if authenticated_runtime %}登录保护已启用；首轮模型累计预算上限为5元。{% elif public_mode %}公网内测由认证网关保护，模型预算为0。{% else %}本地用户会话仅供原型调试，不能作为公网认证。{% endif %}</p></div>
   </div>
 </aside>
 <main class="analysis" tabindex="0">
   <div class="panel-heading"><div><div class="section-label">ANALYSIS</div><h2>分析工作区</h2></div><button type="button" data-refresh>刷新任务</button></div>
-  <section class="run-card" aria-label="运行状态">
-    <div><h3>智能体运行</h3><span class="status">{{ run_status|status_label if run_status else '尚未运行' }}</span></div>
+  {% if review_workflow.stage != 'running' %}
+  <section class="next-step-card" aria-labelledby="next-step-heading">
+    <div><span class="section-label">人工复核指引</span><h3 id="next-step-heading">{{ review_workflow.title }}</h3></div>
+    <p>{{ review_workflow.description }}</p>
+    <ol class="review-roadmap"><li>核对指标：待处理 {{ review_workflow.metrics.pending }} / {{ review_workflow.metrics.total }} 项{% if review_workflow.metrics.missing %}，另缺 {{ review_workflow.metrics.missing }} 项结果{% endif %}</li><li>核对检查：待处理 {{ review_workflow.checks.pending }} / {{ review_workflow.checks.total }} 项{% if review_workflow.checks.missing %}，另缺 {{ review_workflow.checks.missing }} 项建议{% endif %}</li><li>生成并检查当前版本报告</li></ol>
+    {% if review_workflow.primary %}<button type="button" data-review-next data-review-target="{{ review_workflow.primary.target }}" data-review-panel="{{ review_workflow.primary.panel or '' }}">{{ review_workflow.primary.label }}</button>{% endif %}
+    <p class="muted">每项只需选择适用的处理方式；资料不足也能留下核查记录，不必为了清空待办而确认未知值。</p>
+  </section>
+  {% endif %}
+  <section class="run-card" id="run-controls" aria-label="运行状态">
+    <div><h3>智能体运行</h3><span class="status">{{ '正在停止' if busy and latest.cancel_requested else (run_status|status_label if run_status else '尚未运行') }}</span></div>
     {% if run_status == 'waiting_review' %}<p class="warn">当前暂停，等待人工处理。请查看原文后逐项确认指标及检查建议，或记录公开资料不足及使用限制；继续原会话不代表已满足整链验收。</p>
     {% elif run_status == 'completed_with_limitations' %}<p class="warn">核查流程已完成，仍存在未证实事项和使用限制。未知值与缺失标记保留，不能当作数据已全部确认或Task 7已验收。</p>
     {% elif run_status == 'completed' %}<p>本轮运行结束，请核对结果和版本；不等于Task 7项目验收通过。</p>
-    {% elif busy %}<p>任务正在执行。仅显示服务端状态，不模拟阶段完成进度。</p>
+    {% elif busy %}<p data-run-note>{{ "已收到取消请求，正在停止运行；停止完成前不会启动新运行。" if latest.cancel_requested else "任务正在执行。模型思考或等待期间，已保存步骤可能暂不变化。" }}</p>
     {% elif run_status == 'failed' %}<p class="warn">运行失败：{{ latest.error|present }}</p>
     {% elif run_status == 'cancelled' %}<p>服务端已取消本轮运行。</p>{% endif %}
     {% if not runner_available %}<p class="muted">运行宿主未配置：可以查看、复核检查项和导出，不能启动或继续模型任务。</p>{% endif %}
+    {% if run_progress %}<div class="run-progress">
+      <p data-run-progress-label>已保存处理步骤 {{ run_progress.completed }}/{{ run_progress.total }}</p>
+      <progress data-run-progress value="{{ run_progress.completed }}" max="{{ run_progress.total }}" aria-label="已保存的处理步骤"></progress>
+      <ul data-run-steps>{% for step in run_progress.steps %}<li>{{ step.label }}：{{ step.done }}/{{ step.total }}{{ ' · 已保存' if step.complete else '' }}</li>{% endfor %}</ul>
+      <p data-run-last-action class="muted">{% if run_progress.last_action %}最近完成工具：{{ run_progress.last_action }}{% endif %}</p>
+      <small>{{ run_progress.note }}</small>
+    </div>{% endif %}
     <div class="run-actions">
       <form data-operation="run" data-draft="start" action="/tasks/{{ task.task_id|urlencode }}/agent-runs" method="post"><input type="hidden" name="mode" value="full_evaluation"><input type="hidden" name="expected_revision" value="{{ task.revision }}"><button type="submit" {% if busy or not runner_available %}disabled{% endif %}>启动分析</button></form>
       <form data-operation="run" data-draft="resume" action="/tasks/{{ task.task_id|urlencode }}/agent-runs" method="post"><input type="hidden" name="mode" value="resume"><input type="hidden" name="expected_revision" value="{{ task.revision }}"><button type="submit" {% if busy or not runner_available or run_status not in ['waiting_review','waiting_budget'] %}disabled{% endif %}>继续原会话</button></form>
-    </div><p class="muted">取消接口尚未提供，页面不提供假取消按钮。超时或断连时先查询状态。</p>
+      {% if busy %}<button type="button" data-run-cancel data-run-id="{{ latest.run_id }}" {% if latest.cancel_requested %}disabled{% endif %}>{{ '正在停止…' if latest.cancel_requested else '取消本轮运行' }}</button>{% endif %}
+    </div><p class="muted">取消后保留已保存结果及费用记录；已发出的模型请求仍可能计费。断网或超时时先刷新查询，不代表已取消。</p>
   </section>
   <div class="tabs" role="tablist" aria-label="分析区域">
     <button role="tab" id="metrics-tab" aria-controls="metrics" aria-selected="true" data-panel="metrics">指标证据 <span>{{ records|length }}</span></button>
@@ -85,18 +102,19 @@
     <p class="muted">按服务端有效记录展示，提取状态与人工确认状态独立。原值保留原文精度。</p>
     <details class="audit-panel"><summary>指标复核历史</summary><button type="button" data-audit>读取／刷新复核历史</button><div data-audit-events aria-live="polite"></div></details>
     {% for r in records %}
-    <article class="metric-card"><div class="metric-title"><h3>{{ r.metric_id }} · {{ r.metric_year }}年<br><small>{{ metric_names.get(r.metric_id, r.metric_id) }}</small></h3><span class="badge">{{ r.status|status_label }}</span><span class="badge">{{ '事实未证实' if review_dispositions.get(('metric', r.record_id), {}).get('decision') == 'insufficient_evidence' else r.review_state|default('unreviewed')|status_label }}</span></div>
+    <article class="metric-card"><div class="metric-title"><h3>{{ r.metric_id }} · {{ r.metric_year }}年<br><small>{{ metric_names.get(r.metric_id, r.metric_id) }}</small></h3><span class="badge">{{ r.status|status_label }}</span><span class="badge">{{ ('已核查 · 资料不足' if review_dispositions.get(('metric', r.record_id), {}).get('decision') == 'insufficient_evidence' else '已人工确认') if r.record_id in review_workflow.metric_completed else '待复核' }}</span></div>
       <dl class="metric-values"><dt>原值 / 原单位</dt><dd>{{ r.raw_value|present }} <small>{{ r.raw_unit|present }}</small></dd><dt>标准值 / 标准单位</dt><dd>{{ r.value|present }} <small>{{ r.canonical_unit|present }}</small></dd></dl>
       <p>来源：{{ r.origin|present }} · 报告 {{ r.report_id|present }}</p>
       {% if r.extraction_note %}<p class="warn">{{ r.extraction_note }}</p>{% endif %}
       {% if r.boundary_text %}<p class="muted">边界：{{ r.boundary_text }}</p>{% endif %}
       {% for eid in r.evidence_ids %}{% set ev = evidence_by_id.get(eid) %}{% if ev and ev.viewer_url %}<a class="evidence-link" data-evidence="{{ eid }}" href="{{ ev.viewer_url }}" target="_blank" rel="noopener">查看证据 · PDF p{{ ev.pdf_page }}</a>{% else %}<span class="warn">证据不可用：{{ eid }}</span>{% endif %}{% endfor %}
-      {{ disposition_form('metric', r.record_id) }}
-      <details class="metric-editor"><summary>确认或修正此指标</summary>
+      <details class="metric-editor" id="metric-review-{{ r.record_id }}"><summary>复核此指标</summary>
+      <p><strong>先打开上方原文证据</strong>，核对年份、数值、单位和范围，再按实际情况处理：</p>
+      <p class="review-choices">原文一致 → 确认；提取有误 → 修正；查后仍不确定 → 下方记录资料不足。三种情况不必重复提交。</p>
       <p class="muted">仅确认保留数值与状态；人工修正保存新记录并保留历史。空值与空字符串分别保存。</p>
       <form data-operation="metric" data-draft="metric-{{ r.record_id }}" action="/tasks/{{ task.task_id|urlencode }}/metric-reviews" method="post">
         <input type="hidden" name="record_id" value="{{ r.record_id }}"><input type="hidden" name="expected_revision" value="{{ task.revision }}">
-        <label>操作<select name="action"><option value="confirm">仅确认当前内容及状态</option><option value="correct">人工修正</option></select></label>
+        <label>操作<select name="action"><option value="confirm">原文一致：确认当前内容</option><option value="correct" {% if r.status in ['parse_error','conflict'] %}selected{% endif %}>提取有误：修正此指标</option></select></label>
         <fieldset data-correction hidden><legend>修正内容 · 年份与报告固定</legend>
           <label>提取状态<select name="c_status">{% for status in ['extracted','missing_marker','unknown','conflict','parse_error'] %}<option value="{{ status }}" {% if r.status == status %}selected{% endif %}>{{ status|status_label }}</option>{% endfor %}</select></label>
           {% for field,label in [('raw_value','原文值'),('value','标准数值（保留小数精度）'),('raw_unit','原文单位'),('canonical_unit','标准单位'),('boundary_text','范围边界'),('boundary_key','边界标识'),('method_text','核算方法'),('conversion_rule','换算说明'),('denominator','分母结构（沿用已有结构；修改需核对）'),('extraction_note','提取／缺失说明')] %}
@@ -109,8 +127,11 @@
         </fieldset>
         <label>原文证据<select name="evidence_ids" multiple required size="4">{% for ev in evidence_by_id.values() %}{% if ev.report_id == r.report_id and (ev.column_year is none or ev.column_year == r.metric_year) %}<option value="{{ ev.evidence_id }}" {% if ev.evidence_id in r.evidence_ids %}selected{% endif %}>{{ ev.evidence_id }} · PDF p{{ ev.pdf_page }} · {{ ev.text[:100] }}</option>{% endif %}{% endfor %}</select></label>
         <label>复核理由<textarea name="reason" required maxlength="4000" placeholder="说明数值、年份、单位与原文依据；未知状态也须说明依据"></textarea></label>
+        <p class="muted">本操作确认或修正提取结果；未知状态仅确认说明，不会自动结束资料不足核查。仍缺资料时改用下方入口记录。</p>
         <button type="submit" {% if busy %}disabled{% endif %}>保存指标复核</button>
-      </form></details>
+      </form>
+      {{ disposition_form('metric', r.record_id) }}
+      </details>
     </article>{% else %}<p class="empty">尚未提取指标；无模拟回退。</p>{% endfor %}
     {% if comparisons %}<h3>跨年比较</h3>{% for c in comparisons %}<article class="comparison"><strong>{{ c.metric_id|present }}</strong> {{ c.status|status_label }}<p>原因：{{ c.reason_codes|default([])|join('、') or c.reason|default('未提供') }}</p><p>变化值 {{ c.delta|present }} · 同比 {{ c.percent_change|present }}{% if c.percent_change is not none and c.percent_change is defined %}%{% endif %}</p></article>{% endfor %}{% endif %}
     {% if issues %}<h3>任务问题</h3>{% for issue in issues %}<p class="warn">{{ issue.code }}：{{ issue.message }}</p>{% endfor %}{% endif %}
@@ -134,13 +155,16 @@
   </section>
   <section id="claims" class="insight-card" role="tabpanel" aria-labelledby="claims-tab" hidden>
     <h2 id="green-claims-heading">漂绿风险线索核查</h2><p>{{ green_claims.summary }}</p>
-    <p class="muted">正文证据扫描 {{ green_claims.coverage.scanned_sources }}/{{ green_claims.coverage.text_sources }} · 候选 {{ green_claims.coverage.candidate_count }} 条 · 展示 {{ green_claims.coverage.displayed_count }} 条。候选声明均待人工核查，不作漂绿认定。</p>
-    {% if green_claims.coverage.candidate_limit_reached or green_claims.coverage.text_truncated or green_claims.coverage.display_truncated %}<p class="warn">扫描或展示达到上限，请进一步人工核对未覆盖内容。</p>{% endif %}
+    <p>已发现 {{ green_claims.coverage.candidate_count }} 条待核查环保声明，当前展示 {{ green_claims.coverage.displayed_count }} 条。</p>
+    <p class="muted">这些声明仅用于提示核查方向，不代表企业存在漂绿；需结合原文和支持证据逐条核实。</p>
+    {% if green_claims.coverage.display_truncated %}<p class="warn">另有 {{ green_claims.coverage.candidate_count - green_claims.coverage.displayed_count }} 条待核查声明未在本页展示。</p>{% endif %}
+    {% if green_claims.coverage.candidate_limit_reached %}<p class="warn">筛查达到数量上限，部分正文证据可能尚未扫描，请补充人工核查。</p>{% endif %}
+    {% if green_claims.coverage.text_truncated %}<p class="warn">部分较长正文未完整扫描，请结合原文补充核查。</p>{% endif %}
     {% for c in green_claims.findings %}<details class="insight-action" {% if c.status == 'potential_inconsistency' %}open{% endif %}><summary>{{ c.status_label }}</summary>
-    <h3>{{ c.claim_type_label }} · 候选</h3><blockquote class="claim-quote">{{ c.quote }}</blockquote><p class="muted">{{ c.report_id }} · PDF物理页 {{ c.pdf_page }}{% if c.context_truncated %} · 长段落仅展示节选，需查看完整上下文{% endif %}</p>
+    <h3>{{ c.claim_type_label }} · 待核查声明</h3><blockquote class="claim-quote">{{ c.quote }}</blockquote><p class="muted">{{ c.report_id }} · PDF物理页 {{ c.pdf_page }}{% if c.context_truncated %} · 长段落仅展示节选，需查看完整上下文{% endif %}</p>
     <p><strong>核查发现：</strong>{{ c.reason }}</p><p>替代解释：{{ c.alternative_explanation }}</p><p><strong>下一步：</strong>{{ c.next_step }}</p><p class="muted">所需材料：{{ c.required_materials|join('；') }}</p>
     {% for eid in c.evidence_ids %}{% set ev = evidence_by_id.get(eid) %}{% if ev and ev.viewer_url %}<a class="evidence-link" data-evidence="{{ eid }}" href="{{ ev.viewer_url }}" target="_blank" rel="noopener">{{ eid }} · PDF p{{ ev.pdf_page }}</a>{% endif %}{% endfor %}</details>{% endfor %}
-    <details class="insight-action"><summary>筛查范围与限制</summary>{% for limit in green_claims.limitations %}<p class="muted">{{ limit }}</p>{% endfor %}</details>
+    <details class="insight-action"><summary>筛查范围与限制</summary><p class="muted">已扫描本次解析得到的正文证据片段 {{ green_claims.coverage.scanned_sources }}/{{ green_claims.coverage.text_sources }} 条；这不代表完整报告均已覆盖。</p>{% for limit in green_claims.limitations %}<p class="muted">{{ limit }}</p>{% endfor %}</details>
     <small>随当前任务版本生成 · revision {{ green_claims.revision }} · {{ green_claims.version }}</small>
   </section>
   <section id="questions" role="tabpanel" aria-labelledby="questions-tab">
@@ -185,10 +209,12 @@
   <section class="review-section" aria-labelledby="review"><h3 id="review">人工复核</h3><p class="muted">先处理待复核项；已核查但资料不足的记录仍保留限制，不代表事实已确认或可以计分。</p>
   {% for group_key, group_title in [('pending', '待复核'), ('completed', '已复核')] %}
   <details class="review-group" data-review-group="{{ group_key }}"><summary>{{ group_title }} <span class="badge">{{ review_groups[group_key]|length }} 项</span></summary>
-  {% for c in review_groups[group_key] %}<details class="check-card"><summary>{{ check_names.get(c.check_id, '其他披露检查') }} <small>{{ '已核查 · 资料不足' if group_key == 'completed' and review_dispositions.get(('check', c.check_id), {}).get('decision') == 'insufficient_evidence' else c.status|status_label }}</small></summary><p class="muted">规则编号：{{ c.check_id }} · {{ c.review_state|default('unreviewed')|status_label }}</p><p>检查标准：{{ rule_titles.get(c.check_id, c.check_id) }}</p><p>来源：{{ c.origin|present }}</p><p>{{ c.reason or c.missing_information or '未提供判定理由' }}</p>{% if c.suggestion %}<p>建议：{{ c.suggestion }}</p>{% endif %}
+  {% for c in review_groups[group_key] %}<details class="check-card"><summary id="check-review-{{ c.check_id }}">{{ check_names.get(c.check_id, '其他披露检查') }} <small>{{ '已核查 · 资料不足' if group_key == 'completed' and review_dispositions.get(('check', c.check_id), {}).get('decision') == 'insufficient_evidence' else c.status|status_label }}</small></summary><p class="muted">规则编号：{{ c.check_id }} · {{ c.review_state|default('unreviewed')|status_label }}</p><p>检查标准：{{ rule_titles.get(c.check_id, c.check_id) }}</p><p>来源：{{ c.origin|present }}</p><p>{{ c.reason or c.missing_information or '未提供判定理由' }}</p>{% if c.suggestion %}<p>建议：{{ c.suggestion }}</p>{% endif %}
     {% for eid in c.evidence_ids|default([]) %}{% set ev=evidence_by_id.get(eid) %}{% if ev and ev.viewer_url %}<a data-evidence="{{ eid }}" href="{{ ev.viewer_url }}" target="_blank" rel="noopener">证据 · PDF p{{ ev.pdf_page }}</a>{% else %}<span class="warn">证据缺失：{{ eid }}</span>{% endif %}{% endfor %}
-    {% if c.is_current is not defined or c.is_current %}{{ disposition_form('check', c.check_id) }}{% else %}<p class="warn">已因指标变更过期，需重新复核；旧结论不计分。请核对当前证据后保存本项复核。</p>{% endif %}
+    {% if c.is_current is defined and not c.is_current %}<p class="warn">本项随指标变化需要重查，旧结论不计分。能判断时保存当前判断；仍缺资料时，可直接在下方记录资料不足，无需先保存一次未知。</p>{% endif %}
+    <p class="muted">先核对上方证据，再保存判断；查后仍不确定时，用下方资料不足入口记录原因，不需两次确认。</p>
     <form data-operation="review" data-draft="check-{{ c.check_id }}" action="/tasks/{{ task.task_id|urlencode }}/review" method="post"><input type="hidden" name="action" value="set_check_status"><input type="hidden" name="check_id" value="{{ c.check_id }}"><input type="hidden" name="expected_revision" value="{{ task.revision }}"><label>复核状态<select name="new_status"><option value="unknown">未知</option><option value="met">满足</option>{% if c.check_id not in ['Q02'] %}<option value="partial">部分满足</option>{% endif %}<option value="not_met">不满足</option></select></label><label>复核理由<textarea name="reason" required maxlength="2000" placeholder="说明原文依据或确认未披露的检查过程"></textarea></label><button type="submit" {% if busy %}disabled{% endif %} aria-label="保存{{ check_names.get(c.check_id, c.check_id) }}复核">保存本项复核</button></form>
+    {{ disposition_form('check', c.check_id) }}
   </details>{% else %}<p class="muted">{{ '当前没有待复核项。' if group_key == 'pending' else '尚无已复核项。' }}</p>{% endfor %}
   </details>{% endfor %}
   </section>
