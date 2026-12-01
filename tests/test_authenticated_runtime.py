@@ -212,3 +212,48 @@ def test_https_tunnel_upload_uses_validated_origin_not_forwarded_scheme(tmp_path
     tid = response.json()['data']['task_id']
     assert app.state.tasks.get(tid).results['owner'] == 'alice'
     assert c.get('/?task_id='+tid,headers=basic()).status_code == 200
+
+
+@pytest.mark.parametrize('bound_identity', [True, False])
+def test_restart_revokes_interrupted_credentials_before_allowing_task_writes(tmp_path, monkeypatch, bound_identity):
+    from esg_app.parse_repository import token_identity
+    from uuid import uuid4
+    app, _ = secured(tmp_path)
+    run = app.state.runs.start('t', 'original-session', owner='user:alice')
+    app.state.tasks.issue_agent_token('t', 'unrelated-task-token')
+    app.state.tasks.issue_agent_token('foreign', 'foreign-token')
+    if bound_identity:
+        app.state.runs.bind_token(run.run_id, token_identity('synthetic-token'))
+    app.state.tasks.close()
+    import esg_app.harness_runner
+    monkeypatch.setattr(esg_app.harness_runner, 'build_sdk_kwargs', lambda *_: {})
+    for key in ('DEEPSEEK_API_KEY', 'ESG_BUDGET_PATH', 'ESG_BUDGET_CAP_MICRO', 'ESG_BUDGET_CHECKPOINT_MICRO'):
+        monkeypatch.setenv(key, 'synthetic-previous-value')
+    restored = create_runtime(configuration(tmp_path))
+    client = TestClient(restored, base_url='http://127.0.0.1:18772', client=('127.0.0.1', 12345))
+    headers = {'X-Agent-Token': 'synthetic-token', 'Idempotency-Key': str(uuid4())}
+    assert client.post('/agent/tool', headers=headers, json={'tool': 'get_rulebook', 'arguments': {}}).status_code == 401
+    args = json.loads((Path(__file__).parents[1] / 'contracts/examples/save_check_proposals.request.json').read_text())
+    args.pop('task_id')
+    args['expected_revision'] = 0
+    assert client.post('/agent/tool', headers=headers, json={'tool': 'save_check_proposals', 'arguments': args}).status_code == 401
+    assert restored.state.tasks.get('t').revision == 0
+    recovered = restored.state.runs.get(run.run_id)
+    assert recovered.status is RunStatus.WAITING_BUDGET and recovered.session_id == 'original-session'
+    assert restored.state.tasks.task_for_agent_token('foreign-token') == 'foreign'
+    # Legacy runs predate token_identity; conservatively retire this task's tokens.
+    assert restored.state.tasks.task_for_agent_token('unrelated-task-token') == ('t' if bound_identity else None)
+
+
+def test_interrupted_recovery_rolls_back_token_revocation_when_state_save_fails(tmp_path, monkeypatch):
+    from esg_app.parse_repository import token_identity
+    app, _ = secured(tmp_path)
+    run = app.state.runs.start('t', 'original-session', owner='user:alice')
+    app.state.runs.bind_token(run.run_id, token_identity('synthetic-token'))
+    def fail_save(*_):
+        raise RuntimeError('synthetic persistence failure')
+    monkeypatch.setattr(app.state.runs, '_save', fail_save)
+    with pytest.raises(RuntimeError, match='persistence'):
+        app.state.runs.recover_interrupted(run.run_id)
+    assert app.state.tasks.task_for_agent_token('synthetic-token') == 't'
+    assert app.state.runs.get(run.run_id).status is RunStatus.RUNNING

@@ -217,9 +217,7 @@ def create_runtime(config):
         for run in app.state.runs.list_for_task(tid):
             if run.status in (RunStatus.QUEUED, RunStatus.RUNNING):
                 budget.pause()
-                run.status = RunStatus.WAITING_BUDGET
-                run.error = 'Runtime interrupted; reconcile usage, reservations and the original session before resuming.'
-                app.state.runs.save(run)
+                app.state.runs.recover_interrupted(run.run_id)
     app.state.authenticated_runtime = True
     install_auth(app, config)
     return app

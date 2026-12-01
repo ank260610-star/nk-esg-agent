@@ -112,6 +112,25 @@ class AgentRunStore:
                 self._save(db, run)
             return run
 
+    def recover_interrupted(self, run_id):
+        """Retire interrupted credentials and release the claim atomically."""
+        with self.transaction() as db:
+            run = self._load(db, run_id)
+            if run is None:
+                raise KeyError(run_id)
+            if run.status not in (RunStatus.QUEUED, RunStatus.RUNNING):
+                return run
+            if db is not None:
+                if run.token_identity:
+                    db.execute('DELETE FROM tokens WHERE identity=?', (run.token_identity,))
+                else:
+                    # Older SDK hosts did not persist a run-to-token binding.
+                    db.execute('DELETE FROM tokens WHERE task_id=?', (run.task_id,))
+            run.status = RunStatus.WAITING_BUDGET
+            run.error = 'Runtime interrupted; reconcile usage, reservations and the original session before resuming.'
+            self._save(db, run)
+            return run
+
     def finish_worker(self, run_id):
         with self.transaction() as db:
             run = self._load(db, run_id)
