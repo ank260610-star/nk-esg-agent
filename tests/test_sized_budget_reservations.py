@@ -103,3 +103,5 @@ def test_gateway_keeps_reason_and_host_page_explains_pause(tmp_path,monkeypatch)
     page=client.get('/?task_id=t').text
     assert '费用保护暂停' in page and '剩余额度0.100000元' in page
     assert '暂停不等于已花完额度' in page
+    import re
+    assert re.search(r'<button type="submit"\s+disabled>启动分析</button>',page)
