@@ -63,7 +63,7 @@
   <div class="panel-heading"><div><div class="section-label">ANALYSIS</div><h2>分析工作区</h2></div><button type="button" data-refresh>刷新任务</button></div>
   {% if review_workflow.stage != 'running' %}
   {% if records or checks %}<section class="result-summary" aria-label="当前分析结果"><h3>分析结果</h3><p>可直接查看和导出当前结果；未确认内容仅作初步参考。</p><button type="button" data-review-next data-review-target="export" data-review-panel="" {% if busy %}disabled{% endif %}>导出当前结果</button></section>{% endif %}
-  <details class="next-step-card optional-review" aria-labelledby="next-step-heading"><summary>核对与修正（可选）</summary>
+  <details class="next-step-card optional-review" aria-labelledby="next-step-heading"><summary>核对与修正（可选）</summary><p class="muted">展开后显示各指标的修正入口和复核历史；平时可直接查看结果与原文证据。</p>
     <div><span class="section-label">人工复核指引</span><h3 id="next-step-heading">{{ review_workflow.title }}</h3></div>
     <p>{{ review_workflow.description }}</p>
     <ol class="review-roadmap"><li>核对指标：待处理 {{ review_workflow.metrics.pending }} / {{ review_workflow.metrics.total }} 项{% if review_workflow.metrics.missing %}，另缺 {{ review_workflow.metrics.missing }} 项结果{% endif %}</li><li>核对检查：待处理 {{ review_workflow.checks.pending }} / {{ review_workflow.checks.total }} 项{% if review_workflow.checks.missing %}，另缺 {{ review_workflow.checks.missing }} 项建议{% endif %}</li><li>生成并检查当前版本报告</li></ol>

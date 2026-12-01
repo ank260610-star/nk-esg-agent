@@ -16,6 +16,8 @@ def test_default_flow_is_results_and_export_with_collapsed_optional_review(tmp_p
     assert '<summary>核对与修正（可选）</summary>' in html
     assert '<details class="review-section optional-review"' in html
     assert '未确认内容仅作初步参考' in html
+    css=c.get('/static/business.css').text
+    assert '.analysis:not(:has(.next-step-card[open])) .metric-editor' in css
 
 
 def test_unreviewed_export_retains_flags_and_does_not_start_model(tmp_path):
