@@ -4,7 +4,7 @@
 
 ## 当前进度
 
-更新日期：2026-12-01。前端采用 FastAPI/Jinja2、HTML/CSS 与 JavaScript，已接入持久业务后端，并提供可配置的后台 Harness 宿主。以下描述当前仓库功能；运行中的站点是否包含某项功能，应核对部署提交和对应验收记录。
+更新日期：2026-12-01。前端采用 FastAPI/Jinja2、HTML/CSS 与 JavaScript，已接入持久业务后端，并在现有Mac固定公网入口启用真实后台 Harness 宿主。以下描述当前仓库功能；运行中的站点是否包含某项功能，应核对部署提交和对应验收记录。
 
 | 模块 | 已实现行为 |
 |---|---|
@@ -16,11 +16,13 @@
 | Agent 接入 | 十个任务级领域工具、后台 SDK 宿主、人工复核暂停、原 session_id 恢复、有限制完成状态 |
 | 模型预算 | 主 SDK 与提取模型共用费用台账；默认额度 0、默认 5 元检查点、10 元硬上限；用量不确定时保留预留并暂停 |
 | 导出 | 右上角导出 Markdown/CSV/JSON；保留确认状态与初步结果提示，不因导出自动确认；归属校验、版本过期及旧产物限定迁移 |
-| 私有内测 | 零模型 Caddy 网关入口；另有应用认证的模型服务及临时 HTTPS 隧道，二者授权与验收分别管理 |
+| 私有内测 | Mac固定ngrok入口已转至应用认证的真实模型宿主，沿用账号密码、独立累计5元共享预算；旧Docker零模型入口保留为停止状态的回退材料 |
 
 代码合并不等于部署更新或最终交付验收。部署版本、公网实机验收和真实模型运行证据须分别留档；仓库自动测试不能代替这些记录。新归属逻辑不会自动修复既有导出，旧产物需备份、逐条核对证据、预演后再限定迁移。
 
-最近的版本化验证记录：上传首页改版为 **Python 712 passed、30 subtests passed、0 skipped**，见[首页及公网验证](docs/validation/upload-first-home-2026-12-01.md)；后续侧栏定位修复的前端测试为 **28/28**，并在独立合成任务验证五个导航入口。不同记录对应不同代码范围，不合并计作一次完整发布验收。
+当前Mac接入实测：网页按钮启动真实模型，12条指标、20项检查、三格式导出及进程重启持久性通过；Python713项和30个子测试、前端28项通过。模型结果仍未人工确认，节选中的能源分项口径需另行校验。见[真实接入验收](docs/validation/public-model-integration-2026-12-01.md)及[当前Mac维护说明](docs/mac-model-runtime.md)。
+
+此前的版本化验证记录：上传首页改版为 **Python 712 passed、30 subtests passed、0 skipped**，见[首页及公网验证](docs/validation/upload-first-home-2026-12-01.md)；后续侧栏定位修复的前端测试为 **28/28**，并在独立合成任务验证五个导航入口。不同记录对应不同代码范围，不合并计作一次完整发布验收。
 
 ## 使用流程
 
@@ -76,7 +78,9 @@ ESG_DATABASE_PATH=/绝对路径/task.sqlite3 \
 | 零模型公网内测 | 上传、查看、人工处理和导出 | Caddy 登录及可信代理身份；模型额度0，运行入口拒绝 |
 | 认证模型后端 | 在授权预算内运行真实分析 | 应用登录保护、独立 SDK 环境、持久共享预算；可通过 SSH 或临时 HTTPS 隧道访问 |
 
-**零模型内测**按[公网内测手册](docs/private-beta.md)准备 owner 绑定的数据副本、网关配置和 Docker Compose 服务。后端端口不得直接公开，本地调试的 X-User/cookie 不能作为公网认证。仓库已有 Mac Docker/ngrok 部署验证，见[可选复核与公网更新记录](docs/validation/optional-review-2026-12-01.md)及[上传首页验证](docs/validation/upload-first-home-2026-12-01.md)；这些记录不代表 Ubuntu 模型服务已同步升级。
+**当前Mac固定入口**运行原生认证模型服务，数据已迁到私有Application Support目录，ngrok转发到loopback8899。旧Docker应用与旧自启动已停止；只更新Docker不会更新当前公网模型服务。维护、共享5元预算和回退边界见[Mac模型运行交接](docs/mac-model-runtime.md)。
+
+**另建零模型内测**按[公网内测手册](docs/private-beta.md)准备 owner 绑定的数据副本、网关配置和 Docker Compose 服务。后端端口不得直接公开，本地调试的 X-User/cookie 不能作为公网认证。仓库已有 Mac Docker/ngrok 部署验证，见[可选复核与公网更新记录](docs/validation/optional-review-2026-12-01.md)及[上传首页验证](docs/validation/upload-first-home-2026-12-01.md)；这些记录不代表 Ubuntu 模型服务已同步升级。
 
 **无 sudo/Docker 的 Ubuntu 服务器**可按[用户级后端说明](docs/user-backend.md)和[认证模型部署说明](docs/authenticated-model-backend.md)准备独立 release、Python 环境、用户 systemd 服务与 Cloudflare Quick Tunnel。首次安装器 `scripts/prepare_model_backend.py` 用于新部署；已有 `runtime.json` 时应按既有安装进行升级维护，不能删除配置、改用新账本或重复初始化来绕过累计预算。部署文档的历史“尚未安装”等记录须结合实际验收时间阅读。
 

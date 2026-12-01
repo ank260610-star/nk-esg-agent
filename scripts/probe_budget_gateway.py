@@ -28,7 +28,7 @@ with tempfile.TemporaryDirectory(prefix='esg-budget-sdk-')as d:
  os.environ['ESG_BUDGET_PATH']=str(Path(d)/'budget.sqlite3');os.environ['ESG_BUDGET_CAP_MICRO']='10000000'
  os.environ['DEEPSEEK_API_KEY']='offline-probe-not-a-valid-provider-key';os.environ.pop('DSH_API_KEY',None)
  settings=Settings(dsh_home=str(args.dsh_home.resolve()),workspace=d,model='deepseek-flash')
- with patch.object(budget_provider,'sdk_gateway',lambda key:original(key,transport=fake)):
+ with patch.object(budget_provider,'sdk_gateway',lambda key, **kwargs:original(key,transport=fake,**kwargs)):
   result=run_agent(settings,'Return one short synthetic test response. No tools.','budget_probe_'+__import__('uuid').uuid4().hex)
  assert result.finish_reason=='completed' and requests, 'Native SDK interception not verified'
  print(json.dumps({'finish_reason':result.finish_reason,'intercepted_requests':requests,'ledger':ModelBudget(os.environ['ESG_BUDGET_PATH'],cap_micro=10000000).snapshot(),'real_model_calls':0}))
