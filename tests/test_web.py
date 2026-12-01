@@ -40,7 +40,7 @@ class TestBusinessPages:
     def test_index_has_four_areas_without_tools_or_keys(self, monkeypatch):
         monkeypatch.setenv("DEEPSEEK_API_KEY", "sk-SHOULD-NOT-APPEAR")
         c = build_client()
-        r = c.get("/")
+        r = c.get("/?task_id=task_web")
         assert r.status_code == 200
         html = r.text
         for token in ("报告导入", "指标与证据", "评分与未知项", "人工复核"):
@@ -51,13 +51,13 @@ class TestBusinessPages:
 
     def test_user_input_is_html_escaped(self):
         c = build_client()
-        html = c.get("/").text
+        html = c.get("/?task_id=task_web").text
         assert "<script>alert('xss')</script>" not in html
         assert "&lt;script&gt;" in html
 
     def test_evidence_links_point_to_registered_pdf_page(self):
         c = build_client()
-        html = c.get("/").text
+        html = c.get("/?task_id=task_web").text
         assert "/api/reports/rpt_1/pdf#page=127" in html
 
     def test_unknown_task_returns_404(self):
@@ -95,14 +95,14 @@ class TestReviewAndExport:
                      json={"expected_revision": 7})
         assert exp.status_code == 200, exp.text
         artifacts = exp.json()["data"]["artifacts"]
-        html = c.get("/").text
+        html = c.get("/?task_id=task_web").text
         assert "当前版本" in html
         r = c.post("/tasks/task_web/review",
                    headers={"x-user": "reviewer"},
                    json={"check_id": "C01", "new_status": "partial",
                          "reason": "人工复核证据不足", "expected_revision": 7})
         assert r.status_code == 200, r.text
-        html = c.get("/").text
+        html = c.get("/?task_id=task_web").text
         assert "已过期" in html
 
     def test_browser_form_review_via_cookie_session(self):

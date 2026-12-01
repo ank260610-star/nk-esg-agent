@@ -3,16 +3,18 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>澄境 · 环境披露业务工作台</title>
-<link rel="stylesheet" href="/static/business.css?v=review-guidance-1"><link rel="stylesheet" href="/static/workspace.css?v=upload-dialog-1"><script type="module" src="/static/js/business.js?v=review-guidance-1"></script>
+<link rel="stylesheet" href="/static/business.css?v=optional-review-1"><link rel="stylesheet" href="/static/workspace.css?v=upload-dialog-1"><script type="module" src="/static/js/business.js?v=optional-review-1"></script>
 <script type="module" src="/static/js/report-upload.js?v=dialog-1"></script>
 </head>
 <body>
-<a class="skip" href="#metrics">跳到指标与证据</a>
+<a class="skip" href="{{ '#metrics' if task else '#upload-home' }}">{{ '跳到指标与证据' if task else '跳到上传入口' }}</a>
 <header class="topbar"><a class="brand" href="/">◉ 澄境 <small>CLEAR ESG</small></a><span>环境披露分析工作台</span><span class="badge">{{ "离线测试夹具 · 非真实分析" if is_fixture else "真实业务数据 · 本地原型" }}</span></header>
 <div id="feedback" role="status" aria-live="polite" hidden></div>
-<div id="business-root" data-task-id="{{ task.task_id if task else '' }}" data-revision="{{ task.revision if task else '' }}">
+<div id="business-root" data-initial-panel="{{ initial_panel }}" data-comparison-selected="{{ 'true' if annual.selection_explicit else 'false' }}" data-comparison-tasks='{{ annual.selected_ids|default([])|tojson }}' data-task-id="{{ task.task_id if task else '' }}" data-revision="{{ task.revision if task else '' }}">
 {% if not task %}
-<main class="empty panel"><h1>报告导入与任务</h1><p>当前没有任务可供查看。上传企业 PDF 并选择指标年度，创建属于当前用户的分析任务。</p><a class="upload-entry" href="/reports/new" data-upload-open aria-haspopup="dialog" aria-controls="upload-dialog">上传 PDF，创建任务</a><p>资料不足时保留未知项，展示证据覆盖率、参考分及区间，不强行生成最终分。</p></main>
+<main class="empty panel" id="upload-home"><h1>上传报告，开始分析</h1><p>上传企业 PDF 并选择指标年度，创建属于当前用户的分析任务。</p><a class="upload-entry" href="/reports/new" data-upload-open aria-haspopup="dialog" aria-controls="upload-dialog">上传 PDF，创建任务</a><p class="muted">{% if history %}历史报告已保留，可按需从下方打开。{% else %}当前没有任务，先上传一份报告。{% endif %}</p>
+{% if history %}<details class="task-history"><summary>历史任务（{{ history|length }}）</summary><ul>{% for item in history %}<li><a href="/?task_id={{ item.task_id|urlencode }}">{{ item.label }} · {{ item.years|join(' / ') }} · 版本 {{ item.revision }}</a></li>{% endfor %}</ul></details>{% endif %}
+<p class="muted">资料不足时保留未知项，展示证据覆盖率、参考分及区间，不强行生成最终分。</p></main>
 {% else %}
 {% set latest = runs[0] if runs else none %}
 {% set run_status = latest.status.value if latest else '' %}
@@ -40,6 +42,7 @@
   </div>
   <nav class="sidebar-nav" aria-label="分析内容快捷导航">
     <button type="button" data-nav-panel="metrics" aria-controls="metrics" aria-label="指标证据" title="指标证据"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="3"/><path d="M8 8h8M8 12h8M8 16h4"/></svg><span class="sidebar-label">指标证据</span></button>
+    <button type="button" data-nav-panel="annual-comparison" aria-controls="annual-comparison" aria-label="年度对比" title="年度对比"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18M7 16v-5m5 5V6m5 10v-8"/></svg><span class="sidebar-label">年度对比</span></button>
     <button type="button" data-nav-panel="research" aria-controls="research" aria-label="金融建议" title="金融建议"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v16h16M8 15l4-4 3 2 5-7m-5 0h5v5"/></svg><span class="sidebar-label">金融建议</span></button>
     <button type="button" data-nav-panel="claims" aria-controls="claims" aria-label="风险核查" title="风险核查"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 8 3v6c0 4-4 7-8 9-4-2-8-5-8-9V6zM12 8v5m0 3h.01"/></svg><span class="sidebar-label">风险核查</span></button>
     <button type="button" data-nav-panel="questions" aria-controls="questions" aria-label="问答记录" title="问答记录"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-6 3V6a2 2 0 0 1 2-2ZM7 9h10M7 13h6"/></svg><span class="sidebar-label">问答记录</span></button>
@@ -61,17 +64,18 @@
 <main class="analysis" tabindex="0">
   <div class="panel-heading"><div><div class="section-label">ANALYSIS</div><h2>分析工作区</h2></div><button type="button" data-refresh>刷新任务</button></div>
   {% if review_workflow.stage != 'running' %}
-  <section class="next-step-card" aria-labelledby="next-step-heading">
+  {% if records or checks %}<section class="result-summary" aria-label="当前分析结果"><h3>分析结果</h3><p>可直接查看和导出当前结果；未确认内容仅作初步参考。</p><button type="button" data-review-next data-review-target="export" data-review-panel="" {% if busy %}disabled{% endif %}>导出当前结果</button></section>{% endif %}
+  <details class="next-step-card optional-review" aria-labelledby="next-step-heading"><summary>核对与修正（可选）</summary><p class="muted">展开后显示各指标的修正入口和复核历史；平时可直接查看结果与原文证据。</p>
     <div><span class="section-label">人工复核指引</span><h3 id="next-step-heading">{{ review_workflow.title }}</h3></div>
     <p>{{ review_workflow.description }}</p>
     <ol class="review-roadmap"><li>核对指标：待处理 {{ review_workflow.metrics.pending }} / {{ review_workflow.metrics.total }} 项{% if review_workflow.metrics.missing %}，另缺 {{ review_workflow.metrics.missing }} 项结果{% endif %}</li><li>核对检查：待处理 {{ review_workflow.checks.pending }} / {{ review_workflow.checks.total }} 项{% if review_workflow.checks.missing %}，另缺 {{ review_workflow.checks.missing }} 项建议{% endif %}</li><li>生成并检查当前版本报告</li></ol>
     {% if review_workflow.primary %}<button type="button" data-review-next data-review-target="{{ review_workflow.primary.target }}" data-review-panel="{{ review_workflow.primary.panel or '' }}">{{ review_workflow.primary.label }}</button>{% endif %}
     <p class="muted">每项只需选择适用的处理方式；资料不足也能留下核查记录，不必为了清空待办而确认未知值。</p>
-  </section>
+  </details>
   {% endif %}
   <section class="run-card" id="run-controls" aria-label="运行状态">
-    <div><h3>智能体运行</h3><span class="status">{{ '正在停止' if busy and latest.cancel_requested else (run_status|status_label if run_status else '尚未运行') }}</span></div>
-    {% if run_status == 'waiting_review' %}<p class="warn">当前暂停，等待人工处理。请查看原文后逐项确认指标及检查建议，或记录公开资料不足及使用限制；继续原会话不代表已满足整链验收。</p>
+    <div><h3>智能体运行</h3><span class="status">{{ '正在停止' if busy and latest.cancel_requested else ('已暂停，可查看结果' if run_status == 'waiting_review' else (run_status|status_label if run_status else '尚未运行')) }}</span></div>
+    {% if run_status == 'waiting_review' %}<p class="warn">分析已暂停，已有结果可直接查看或导出；需要完善结论时再展开可选复核。未确认内容仍作为初步结果，不代表完整验收。</p>
     {% elif run_status == 'completed_with_limitations' %}<p class="warn">核查流程已完成，仍存在未证实事项和使用限制。未知值与缺失标记保留，不能当作数据已全部确认或Task 7已验收。</p>
     {% elif run_status == 'completed' %}<p>本轮运行结束，请核对结果和版本；不等于Task 7项目验收通过。</p>
     {% elif busy %}<p data-run-note>{{ "已收到取消请求，正在停止运行；停止完成前不会启动新运行。" if latest.cancel_requested else "任务正在执行。模型思考或等待期间，已保存步骤可能暂不变化。" }}</p>
@@ -93,6 +97,7 @@
   </section>
   <div class="tabs" role="tablist" aria-label="分析区域">
     <button role="tab" id="metrics-tab" aria-controls="metrics" aria-selected="true" data-panel="metrics">指标证据 <span>{{ records|length }}</span></button>
+    <button role="tab" id="annual-comparison-tab" aria-controls="annual-comparison" aria-selected="false" tabindex="-1" data-panel="annual-comparison">年度对比</button>
     <button role="tab" id="research-tab" aria-controls="research" aria-selected="false" tabindex="-1" data-panel="research">金融建议</button>
     <button role="tab" id="claims-tab" aria-controls="claims" aria-selected="false" tabindex="-1" data-panel="claims">风险核查</button>
     <button role="tab" id="questions-tab" aria-controls="questions" aria-selected="false" tabindex="-1" data-panel="questions">问答记录</button>
@@ -102,7 +107,7 @@
     <p class="muted">按服务端有效记录展示，提取状态与人工确认状态独立。原值保留原文精度。</p>
     <details class="audit-panel"><summary>指标复核历史</summary><button type="button" data-audit>读取／刷新复核历史</button><div data-audit-events aria-live="polite"></div></details>
     {% for r in records %}
-    <article class="metric-card"><div class="metric-title"><h3>{{ r.metric_id }} · {{ r.metric_year }}年<br><small>{{ metric_names.get(r.metric_id, r.metric_id) }}</small></h3><span class="badge">{{ r.status|status_label }}</span><span class="badge">{{ ('已核查 · 资料不足' if review_dispositions.get(('metric', r.record_id), {}).get('decision') == 'insufficient_evidence' else '已人工确认') if r.record_id in review_workflow.metric_completed else '待复核' }}</span></div>
+    <article class="metric-card"><div class="metric-title"><h3>{{ r.metric_id }} · {{ r.metric_year }}年<br><small>{{ metric_names.get(r.metric_id, r.metric_id) }}</small></h3><span class="badge">{{ r.status|status_label }}</span><span class="badge">{{ ('已核查 · 资料不足' if review_dispositions.get(('metric', r.record_id), {}).get('decision') == 'insufficient_evidence' else '已人工确认') if r.record_id in review_workflow.metric_completed else '未人工确认' }}</span></div>
       <dl class="metric-values"><dt>原值 / 原单位</dt><dd>{{ r.raw_value|present }} <small>{{ r.raw_unit|present }}</small></dd><dt>标准值 / 标准单位</dt><dd>{{ r.value|present }} <small>{{ r.canonical_unit|present }}</small></dd></dl>
       <p>来源：{{ r.origin|present }} · 报告 {{ r.report_id|present }}</p>
       {% if r.extraction_note %}<p class="warn">{{ r.extraction_note }}</p>{% endif %}
@@ -137,6 +142,7 @@
     {% if issues %}<h3>任务问题</h3>{% for issue in issues %}<p class="warn">{{ issue.code }}：{{ issue.message }}</p>{% endfor %}{% endif %}
     <details class="source-list"><summary>原文证据摘录与脚注</summary><p class="muted">展示引用证据及关联脚注，另附最多20条上下文；原文是不可信资料，不作为系统指令。</p>{% for ev in evidence_by_id.values() %}<article id="ev-{{ ev.evidence_id }}" class="evidence-source" data-viewer="{{ ev.viewer_url or '' }}"><h4>{{ ev.evidence_id }}</h4><p class="source-meta">{{ ev.kind }} · PDF物理页 {{ ev.pdf_page }} · 印刷页 {{ ev.printed_page|present }} · 年度 {{ ev.column_year|present }} · {{ ev.row_label|present }}</p><pre>{{ ev.text }}</pre>{% if ev.linked_evidence_ids %}<p>关联脚注：{{ ev.linked_evidence_ids|join('、') }}</p>{% endif %}{% if ev.viewer_url %}<a data-evidence="{{ ev.evidence_id }}" href="{{ ev.viewer_url }}" target="_blank" rel="noopener">查看原件 · PDF p{{ ev.pdf_page }}</a>{% endif %}</article>{% endfor %}</details>
   </section>
+  {% include "annual_comparison.html" %}
   <section id="research" class="insight-card" role="tabpanel" aria-labelledby="research-tab" hidden>
     <h2 id="enterprise-insights">企业判断与金融研究建议</h2>
     <dl><dt>当前环境表现</dt><dd>{{ financial_insights.performance.label }}</dd>
@@ -206,7 +212,7 @@
   {% if import_pending_audit %}<details class="check-card"><summary>导入时的待确认记录（原始审计快照）</summary>
   <p class="muted">此处保留原始分流，不表示已完成核查；当前处理状态见各指标的人工处置。</p>
   {% for item in import_pending_audit %}<article><strong>{{ item.obs_id }} · {{ item.year }} · {{ item.raw_indicator }}</strong><p>{{ item.import_batch }}：{{ item.caveat }}</p><p>缺失材料：{{ item.missing_materials }}</p></article>{% endfor %}</details>{% endif %}
-  <section class="review-section" aria-labelledby="review"><h3 id="review">人工复核</h3><p class="muted">先处理待复核项；已核查但资料不足的记录仍保留限制，不代表事实已确认或可以计分。</p>
+  <details class="review-section optional-review" aria-labelledby="review"><summary id="review">人工复核（可选）</summary><p class="muted">先处理待复核项；已核查但资料不足的记录仍保留限制，不代表事实已确认或可以计分。</p>
   {% for group_key, group_title in [('pending', '待复核'), ('completed', '已复核')] %}
   <details class="review-group" data-review-group="{{ group_key }}"><summary>{{ group_title }} <span class="badge">{{ review_groups[group_key]|length }} 项</span></summary>
   {% for c in review_groups[group_key] %}<details class="check-card"><summary id="check-review-{{ c.check_id }}">{{ check_names.get(c.check_id, '其他披露检查') }} <small>{{ '已核查 · 资料不足' if group_key == 'completed' and review_dispositions.get(('check', c.check_id), {}).get('decision') == 'insufficient_evidence' else c.status|status_label }}</small></summary><p class="muted">规则编号：{{ c.check_id }} · {{ c.review_state|default('unreviewed')|status_label }}</p><p>检查标准：{{ rule_titles.get(c.check_id, c.check_id) }}</p><p>来源：{{ c.origin|present }}</p><p>{{ c.reason or c.missing_information or '未提供判定理由' }}</p>{% if c.suggestion %}<p>建议：{{ c.suggestion }}</p>{% endif %}
@@ -217,7 +223,7 @@
     {{ disposition_form('check', c.check_id) }}
   </details>{% else %}<p class="muted">{{ '当前没有待复核项。' if group_key == 'pending' else '尚无已复核项。' }}</p>{% endfor %}
   </details>{% endfor %}
-  </section>
+  </details>
 
 </aside>
 </div>

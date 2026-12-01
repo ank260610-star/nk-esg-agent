@@ -4,7 +4,7 @@ import hmac
 import json
 import re
 import time
-from urllib.parse import urlencode, urlsplit
+from urllib.parse import urlsplit
 
 from fastapi.responses import JSONResponse
 from .parse_repository import bound_reports
@@ -96,12 +96,6 @@ def install_public_gate(app, settings):
                     return error(400, 'DUPLICATE_TASK')
                 if ids and not owner_for(ids[0], actor):
                     return error(404, 'NOT_FOUND')
-                if not ids:
-                    with app.state.tasks.transaction() as db:
-                        candidates = list(db.execute('SELECT task_id,results FROM tasks'))
-                    task_id = next((tid for tid, raw in candidates if owned(json.loads(raw), actor)), None)
-                    if task_id is not None:
-                        request.scope['query_string'] = urlencode({'task_id': task_id}).encode()
             match = re.fullmatch(r'/api/reports/([^/]+)/pdf', path)
             if match:
                 with app.state.tasks.transaction() as db:

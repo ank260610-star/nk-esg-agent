@@ -31,7 +31,7 @@ test('only queued/running continue polling; paused is not completed',()=>{
   assert.equal(runStatus('queued').active,true);
   assert.equal(runStatus('running').active,true);
   assert.equal(runStatus('waiting_review').active,false);
-  assert.equal(runStatus('waiting_review').label,'待人工复核');
+  assert.equal(runStatus('waiting_review').label,'已暂停，可查看结果');
   assert.equal(runStatus('failed').active,false);
   assert.throws(()=>runStatus('invented'));
 });

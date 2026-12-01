@@ -45,7 +45,7 @@ def test_beta_frontend_review_export_and_restart(prepared):
     assert result['records']==12 and result['automatically_confirmed']==0 and not result['test_answers_imported']
     settings=Settings(public_mode=True,public_origin=ORIGIN,proxy_secret=SECRET,database_path=str(out/'business.sqlite3'))
     c=TestClient(create_app(settings),base_url=ORIGIN)
-    page=c.get('/',headers=headers())
+    page=c.get('/?task_id=byd_v4_review',headers=headers())
     assert page.status_code==200 and 'byd_v4_review' in page.text
     assert 'synthetic pending' in page.text
     other = c.get('/',headers=headers('bob'))
