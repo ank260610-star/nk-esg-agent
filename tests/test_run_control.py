@@ -98,7 +98,7 @@ def test_sdk_host_cancel_during_run_cannot_finish_success(tmp_path,monkeypatch):
 def test_harness_runtime_is_closed_and_reaped_on_cancel(tmp_path,monkeypatch):
     """Exercise actual runner control flow with a fake owned SDK process and gateway."""
     from contextlib import contextmanager
-    import deepseek_harness
+    import sys
     from esg_app import budget_provider
     from esg_app.harness_runner import run_agent
     monkeypatch.setenv('DEEPSEEK_API_KEY','offline-key')
@@ -114,7 +114,7 @@ def test_harness_runtime_is_closed_and_reaped_on_cancel(tmp_path,monkeypatch):
     def gateway(*args,**kwargs):
         assert kwargs['cancel_check'] is cancel.is_set or callable(kwargs['cancel_check'])
         yield 'http://127.0.0.1:1','gateway-test-token'
-    monkeypatch.setattr(deepseek_harness,'DeepSeekHarness',Harness)
+    monkeypatch.setitem(sys.modules,'deepseek_harness',SimpleNamespace(DeepSeekHarness=Harness))
     monkeypatch.setattr(budget_provider,'sdk_gateway',gateway)
     settings=Settings(dsh_home=str(tmp_path/'home'),workspace=str(tmp_path/'workspace'),model='deepseek-flash')
     def worker():
