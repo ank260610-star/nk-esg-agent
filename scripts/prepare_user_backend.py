@@ -2,8 +2,10 @@
 from __future__ import annotations
 
 import argparse
+import errno
 import json
 import os
+import re
 from pathlib import Path
 import shlex
 import socket
@@ -33,15 +35,28 @@ def private_directory(path):
     return path
 
 
-def available_port(port):
-    if not 1024 <= port <= 65535:
-        raise ValueError('Use an unprivileged port from 1024 to 65535')
+def available_port(port, *, auto=False):
+    if port != 0 and not 1024 <= port <= 65535:
+        raise ValueError('Use 0 for automatic selection, or an unprivileged port from 1024 to 65535')
     with socket.socket() as listener:
         listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         try:
             listener.bind(('127.0.0.1', port))
-        except OSError:
-            raise ValueError('Port is occupied or unavailable; choose another --port, do not stop unrelated services') from None
+        except OSError as error:
+            if auto and port != 0 and error.errno == errno.EADDRINUSE:
+                return available_port(0)
+            reason = errno.errorcode.get(error.errno, str(error.errno))
+            if error.errno == errno.EADDRINUSE:
+                raise ValueError(f'Port is occupied [{reason}]; use --auto-port or another --port, do not stop unrelated services') from None
+            raise ValueError(f'Loopback port cannot be bound [{reason}]; check account/network policy rather than retrying ports') from None
+        return listener.getsockname()[1]
+
+
+def forward_command(target, port):
+    if target and not re.fullmatch(r'[A-Za-z0-9_.-]+@[A-Za-z0-9_.:-]+', target):
+        raise ValueError('SSH target must be user@host without passwords or options')
+    return shlex.join(['ssh', '-N', '-o', 'ExitOnForwardFailure=yes', '-L',
+                      f'127.0.0.1:18001:127.0.0.1:{port}', target or 'USER@SERVER'])
 
 
 def run(args, *, cwd=None, log=None):
@@ -82,7 +97,9 @@ def prepare(args):
     if not python.is_file() or not uv.is_file():
         raise ValueError('User Python and uv must already be installed; pass --python and --uv if needed')
     run([python, '-I', '-c', 'import sys,ssl,sqlite3; assert sys.version_info >= (3,11)'])
-    available_port(args.port)
+    port = available_port(args.port, auto=getattr(args, 'auto_port', False))
+    forwarding = forward_command(getattr(args, 'ssh_target', None), port)
+    print(f'Selected loopback port: {port}', flush=True)
     root = private_directory(args.root)
     data = private_directory(root / 'data')
     releases = private_directory(root / 'releases')
@@ -114,14 +131,16 @@ def prepare(args):
     install = uv_args + ['pip', 'install', '--python', target_python, source]
     run(install, cwd=release, log=log)
     run([target_python, '-I', '-c', 'import esg_app.main,uvicorn,ssl,sqlite3'], cwd=release, log=log)
-    launcher = write_launcher(release, target_python, data, args.port)
+    launcher = write_launcher(release, target_python, data, port)
     manifest = dict(source_commit=commit, launcher=str(launcher), python=str(target_python),
-                    database=str(data / 'business.sqlite3'), port=args.port,
+                    database=str(data / 'business.sqlite3'), port=port, ssh_forward_command=forwarding,
                     exposure='loopback-only; SSH forwarding required', model_budget=0,
                     status='prepared_not_started')
     (release / 'manifest.json').write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + '\n')
     print(json.dumps(manifest, ensure_ascii=False, indent=2), flush=True)
     print('Restart this release with: ' + shlex.join([str(target_python), str(launcher)]), flush=True)
+    print('After application startup completes, run this in a separate local terminal:\n' + forwarding, flush=True)
+    print('Browser: http://127.0.0.1:18001/ ; health: http://127.0.0.1:18001/health', flush=True)
     print('No public deployment or real model call has been enabled.', flush=True)
     if not args.prepare_only:
         os.chdir(release)
@@ -135,6 +154,8 @@ if __name__ == '__main__':
     parser.add_argument('--uv', type=Path, default=Path.home()/'.local/bin/uv')
     parser.add_argument('--root', type=Path, default=Path.home()/'.local/share/nk-esg-agent/test-deploy')
     parser.add_argument('--port', type=int, default=18769)
+    parser.add_argument('--auto-port', action='store_true', help='Select a free port if the requested port is occupied')
+    parser.add_argument('--ssh-target', help='Print a ready-to-copy SSH forwarding command for user@host')
     parser.add_argument('--source-dir', type=Path, help='Use an existing checkout read-only; still archive the pinned commit')
     parser.add_argument('--offline', action='store_true', help='Use only cached dependencies')
     parser.add_argument('--prepare-only', action='store_true')

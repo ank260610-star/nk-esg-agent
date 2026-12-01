@@ -1,5 +1,6 @@
 """User deployment lifecycle: real loopback HTTP, no sudo, SDK or external service."""
 import importlib.util
+import errno
 import json
 import os
 from pathlib import Path
@@ -44,6 +45,42 @@ def test_occupied_port_stops_before_creating_release(tmp_path):
         with pytest.raises(ValueError, match='occupied'):
             module.prepare(args)
     assert not args.root.exists()
+
+
+def test_auto_port_avoids_an_existing_listener_without_stopping_it():
+    with socket.socket() as occupied:
+        occupied.bind(('127.0.0.1', 0))
+        occupied.listen()
+        original = occupied.getsockname()[1]
+        selected = module.available_port(original, auto=True)
+        assert selected >= 1024 and selected != original
+        with socket.create_connection(('127.0.0.1', original), timeout=1):
+            connection, _ = occupied.accept()
+            connection.close()
+        assert module.available_port(0) >= 1024
+
+
+def test_auto_port_does_not_hide_permission_errors(monkeypatch):
+    calls = []
+    class DeniedSocket:
+        def __enter__(self):
+            calls.append(1)
+            return self
+        def __exit__(self, *_): pass
+        def setsockopt(self, *_): pass
+        def bind(self, *_): raise OSError(errno.EACCES, 'synthetic denial')
+    monkeypatch.setattr(module.socket, 'socket', lambda: DeniedSocket())
+    with pytest.raises(ValueError, match='EACCES'):
+        module.available_port(18769, auto=True)
+    assert len(calls) == 1
+
+
+def test_forward_command_uses_the_selected_port_and_rejects_embedded_credentials():
+    command = module.forward_command('alice@server.example', 54321)
+    assert '127.0.0.1:18001:127.0.0.1:54321' in command
+    assert 'ExitOnForwardFailure=yes' in command
+    with pytest.raises(ValueError):
+        module.forward_command('alice:password@server.example', 54321)
 
 
 def test_launcher_strips_model_configuration_and_persists_upload_across_restart(tmp_path, monkeypatch):
