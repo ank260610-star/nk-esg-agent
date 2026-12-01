@@ -70,9 +70,9 @@ def make_agent_starter(app, sdk_run=run_agent):
                 resume=mode == "resume",
                 cancel_check=lambda: app.state.runs.get(run_id).cancel_requested,
             )
-        except BudgetBlocked:
+        except BudgetBlocked as exc:
             run.status = RunStatus.WAITING_BUDGET
-            run.answer = '合并费用预留触及检查点或上限，已暂停；需核对账本及授权后继续原会话。'
+            run.answer = exc.public_message()
             run.revision = app.state.tasks.get(task_id).revision
             app.state.runs.save(run)
             return

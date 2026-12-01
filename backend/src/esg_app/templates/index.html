@@ -76,6 +76,7 @@
   <section class="run-card" id="run-controls" aria-label="运行状态">
     <div><h3>智能体运行</h3><span class="status">{{ '正在停止' if busy and latest.cancel_requested else ('已暂停，可查看结果' if run_status == 'waiting_review' else (run_status|status_label if run_status else '尚未运行')) }}</span></div>
     {% if run_status == 'waiting_review' %}<p class="warn">分析已暂停，已有结果可直接查看或导出；需要完善结论时再展开可选复核。未确认内容仍作为初步结果，不代表完整验收。</p>
+    {% elif run_status == 'waiting_budget' %}<p class="warn">{{ latest.answer or '费用保护已暂停，请核对剩余额度与请求用量。' }}</p><p class="muted">暂停不等于已花完额度：下一次请求的预留不能超过剩余额度，费用未核清时也会暂停。已保存结果保留；处理后选择“继续原会话”，不要重复启动整份分析。</p>
     {% elif run_status == 'completed_with_limitations' %}<p class="warn">核查流程已完成，仍存在未证实事项和使用限制。未知值与缺失标记保留，不能当作数据已全部确认或Task 7已验收。</p>
     {% elif run_status == 'completed' %}<p>本轮运行结束，请核对结果和版本；不等于Task 7项目验收通过。</p>
     {% elif busy %}<p data-run-note>{{ "已收到取消请求，正在停止运行；停止完成前不会启动新运行。" if latest.cancel_requested else "任务正在执行。模型思考或等待期间，已保存步骤可能暂不变化。" }}</p>

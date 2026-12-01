@@ -5,7 +5,21 @@ from pathlib import Path
 
 
 class BudgetBlocked(RuntimeError):
-    pass
+    def __init__(self, message, *, reason="unknown", required_micro=None, available_micro=None):
+        super().__init__(message)
+        self.reason = reason
+        self.required_micro = required_micro
+        self.available_micro = available_micro
+
+    def public_message(self):
+        if self.reason == "insufficient" and self.required_micro is not None and self.available_micro is not None:
+            return (f"剩余额度{self.available_micro / 1_000_000:.6f}元，"
+                    f"本次请求最多需预留{self.required_micro / 1_000_000:.6f}元；"
+                    "为遵守累计上限已暂停，该请求尚未发送。已保存结果保留，请勿重新启动整份分析。")
+        if self.reason == "reconciliation":
+            return "存在尚未核清的请求费用，已暂停；请先核对账本。已保存结果和原会话保留，不自动重跑或释放预留。"
+        return "费用或模型请求校验未通过，已暂停；请核对额度及请求用量。已保存结果和原会话保留。"
+
 
 
 class ModelBudget:
@@ -27,11 +41,13 @@ class ModelBudget:
         with sqlite3.connect(self.path, timeout=10) as db:
             db.execute('BEGIN IMMEDIATE')
             if db.execute('SELECT 1 FROM budget_hold LIMIT 1').fetchone():
-                raise BudgetBlocked('Budget is paused for reconciliation')
+                raise BudgetBlocked('Budget is paused for reconciliation', reason='reconciliation')
             committed = db.execute('SELECT COALESCE(SUM(CASE WHEN settled=1 THEN charge_micro ELSE reserve_micro END),0) FROM budget_requests').fetchone()[0]
             limit = min(self.cap, self.checkpoint)
             if committed + upper_bound_micro > limit:
-                raise BudgetBlocked('Combined budget checkpoint/cap would be exceeded; request not admitted')
+                raise BudgetBlocked('Combined budget checkpoint/cap would be exceeded; request not admitted',
+                                    reason='insufficient', required_micro=upper_bound_micro,
+                                    available_micro=max(0, limit - committed))
             rid = uuid.uuid4().hex
             db.execute('INSERT INTO budget_requests VALUES(?,?,?,NULL,0)', (rid, role, upper_bound_micro))
         return rid
