@@ -592,6 +592,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         from .run_progress import run_progress
         task_runs = list(reversed(app.state.runs.list_for_task(task_id))) if task_id else []
         progress = run_progress(app,task_runs[0]) if task_runs else None
+        from .review_workflow import build_review_workflow
+        review_workflow = build_review_workflow(business,records,checks,task_view,artifacts,
+            task_runs[0] if task_runs else None,app.state.agent_starter is not None,target_candidates) if task_view else None
         response = templates.TemplateResponse(request, "index.html", {
             "green_claims": green_claims,
             "financial_insights": financial_insights,
@@ -603,6 +606,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "records": records,
             "checks": checks,
             "review_groups": review_groups,
+            "review_workflow": review_workflow,
             "check_names": CHECK_NAMES,
             "score": score,
             "comparisons": comparisons,

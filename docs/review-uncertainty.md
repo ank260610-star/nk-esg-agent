@@ -4,7 +4,9 @@
 
 ## 使用方式
 
-业务工作台的每条当前指标和检查建议新增“人工核查处置”。用户可选择：
+工作台每条指标使用单一“复核此指标”入口：原文一致走指标确认，提取有误走正式修正；仍缺资料时，在同一卡片记录资料不足。检查建议先核对判断，资料不足时也使用下方记录入口。无需分别做两次确认。
+
+处置接口仍支持以下decision；网页不再提供重复的confirm选项：
 
 - `confirm`：确认已披露事实或既有非未知判断，需理由及本任务证据。不能确认未知、冲突或解析失败记录。
 - `insufficient_evidence`：已人工核查，公开资料不足。理由、检索范围、缺失材料及使用限制均必填。
@@ -30,7 +32,7 @@
 
 仅接受用户会话，Agent令牌拒绝；前端同源cookie提交。已声明owner/user_id的任务检查归属；未声明归属的任务仍沿用本地单用户原型认证，不声称已完成生产多用户归属认证。
 
-POST字段另接受resolution_evidence_ids（最多100个证据ID，仅resolve可非空）。expected_revision（整数）、target_type（metric/check）、target_id、decision、reason；证据不足时另要求search_scope、missing_material、limitations非空。拒绝额外字段，不能提交新数值、操作者或人工确认状态。target_id必须是当前任务的当前有效记录，引用必须仍在该任务范围。操作中的任务返回RUN_BUSY；旧版本返回REVISION_CONFLICT。
+POST字段另接受resolution_evidence_ids（最多100个证据ID，仅resolve可非空）。expected_revision（整数）、target_type（metric/check）、target_id、decision、reason；证据不足时另要求search_scope、missing_material、limitations非空。拒绝额外字段，不能提交新数值、操作者或人工确认状态。target_id必须属于当前任务，引用必须仍在该任务范围。一般只接受当前有效记录；唯一例外是过期检查项的insufficient_evidence：同一事务将其作为当前unknown重新记录核查，并保留previous_target中的过期快照，不需要先另存一次未知。过期指标、过期检查的confirm/resolve/reopen仍不接受；证据失效或越界仍拒绝，不恢复旧判断或提高分数。操作中的任务返回RUN_BUSY；旧版本返回REVISION_CONFLICT。
 
 保存时用同一SQLite事务记录操作者、UTC时间、原目标快照、报告版本/哈希、引用页码、处置内容与新revision。不改变原值或缺失标记。证据不足的指标仍为unreviewed，检查项按unknown处理；UI分别展示“已人工核查，证据不足”与“事实未证实”。
 

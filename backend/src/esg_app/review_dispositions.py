@@ -143,6 +143,13 @@ def save_disposition(app, task_id, actor, body, evidence):
             raise ParseError('RUN_BUSY', 409, 'Wait for the active run before reviewing', task_id, revision)
         state = read_business(db, task_id)
         target = targets(state).get((body['target_type'], body['target_id']))
+        stale_insufficient = False
+        if target is None and body['target_type'] == 'check' and body['decision'] == 'insufficient_evidence':
+            # An audited unknown can replace an invalidated check in one user action;
+            # this does not revive its old judgement or bypass current evidence binding.
+            target = next((c for c in state['checks'] if c.get('check_id') == body['target_id']
+                           and c.get('is_current') is False), None)
+            stale_insufficient = target is not None
         if target is None:
             raise ParseError('NOT_FOUND', 404, 'Current target not found in this task')
         # Bind audit evidence to the actual task; a guessed foreign ID cannot close review.
@@ -178,6 +185,8 @@ def save_disposition(app, task_id, actor, body, evidence):
         ):
             raise ParseError('INVALID_STATE', 422, 'Resolve technical extraction errors before closing public-data review')
         previous = dict(target)
+        if stale_insufficient:
+            target.update(is_current=True, origin='manual', reason=body['reason'].strip())
         target['review_state'] = 'confirmed' if body['decision'] in ('confirm', 'resolve') else 'unreviewed'
         if not is_metric and body['decision'] == 'insufficient_evidence':
             target['status'] = 'unknown'

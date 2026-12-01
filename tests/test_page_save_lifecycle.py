@@ -20,13 +20,13 @@ def test_save_refresh_audit_expiry_and_re_review(tmp_path):
     assert c.post('/tasks/t/metric-reviews',headers=headers,json=body).json()==saved.json()
     html=c.get('/?task_id=t').text
     assert 'data-revision="1"'in html and '已过期'in html
-    assert '已因指标变更过期，需重新复核'in html
+    assert '本项随指标变化需要重查'in html
     s=state(app);invalid=next(x for x in s['checks']if not x['is_current'])
     from esg_app.web_presentation import CHECK_NAMES
     assert f'data-draft="check-{invalid["check_id"]}"' in html
     assert f'aria-label="保存{CHECK_NAMES[invalid["check_id"]]}复核"' in html
-    # Invalidated targets cannot be closed using the disposition form until explicitly reviewed.
-    assert f'data-draft="disposition-check-{invalid["check_id"]}"' not in html
+    # A stale check may record audited insufficiency directly; the old known judgement is not revived.
+    assert f'data-draft="disposition-check-{invalid["check_id"]}"' in html
     audit=c.get('/tasks/t/metric-reviews',headers={'X-User':'reviewer'}).json()['data']['events']
     assert len(audit)==1 and audit[0]['reason']=='page save audit'
     for a in old:
