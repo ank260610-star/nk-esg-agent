@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>澄境 · 环境披露业务工作台</title>
-<link rel="stylesheet" href="/static/business.css?v=review-guidance-1"><link rel="stylesheet" href="/static/workspace.css?v=upload-dialog-1"><script type="module" src="/static/js/business.js?v=review-guidance-1"></script>
+<link rel="stylesheet" href="/static/business.css?v=annual-1"><link rel="stylesheet" href="/static/workspace.css?v=upload-dialog-1"><script type="module" src="/static/js/business.js?v=annual-1"></script>
 <script type="module" src="/static/js/report-upload.js?v=dialog-1"></script>
 </head>
 <body>
 <a class="skip" href="#metrics">跳到指标与证据</a>
 <header class="topbar"><a class="brand" href="/">◉ 澄境 <small>CLEAR ESG</small></a><span>环境披露分析工作台</span><span class="badge">{{ "离线测试夹具 · 非真实分析" if is_fixture else "真实业务数据 · 本地原型" }}</span></header>
 <div id="feedback" role="status" aria-live="polite" hidden></div>
-<div id="business-root" data-task-id="{{ task.task_id if task else '' }}" data-revision="{{ task.revision if task else '' }}">
+<div id="business-root" data-initial-panel="{{ initial_panel }}" data-comparison-selected="{{ 'true' if annual.selection_explicit else 'false' }}" data-comparison-tasks='{{ annual.selected_ids|default([])|tojson }}' data-task-id="{{ task.task_id if task else '' }}" data-revision="{{ task.revision if task else '' }}">
 {% if not task %}
 <main class="empty panel"><h1>报告导入与任务</h1><p>当前没有任务可供查看。上传企业 PDF 并选择指标年度，创建属于当前用户的分析任务。</p><a class="upload-entry" href="/reports/new" data-upload-open aria-haspopup="dialog" aria-controls="upload-dialog">上传 PDF，创建任务</a><p>资料不足时保留未知项，展示证据覆盖率、参考分及区间，不强行生成最终分。</p></main>
 {% else %}
@@ -40,6 +40,7 @@
   </div>
   <nav class="sidebar-nav" aria-label="分析内容快捷导航">
     <button type="button" data-nav-panel="metrics" aria-controls="metrics" aria-label="指标证据" title="指标证据"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="3"/><path d="M8 8h8M8 12h8M8 16h4"/></svg><span class="sidebar-label">指标证据</span></button>
+    <button type="button" data-nav-panel="annual-comparison" aria-controls="annual-comparison" aria-label="年度对比" title="年度对比"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18M7 16v-5m5 5V6m5 10v-8"/></svg><span class="sidebar-label">年度对比</span></button>
     <button type="button" data-nav-panel="research" aria-controls="research" aria-label="金融建议" title="金融建议"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v16h16M8 15l4-4 3 2 5-7m-5 0h5v5"/></svg><span class="sidebar-label">金融建议</span></button>
     <button type="button" data-nav-panel="claims" aria-controls="claims" aria-label="风险核查" title="风险核查"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 8 3v6c0 4-4 7-8 9-4-2-8-5-8-9V6zM12 8v5m0 3h.01"/></svg><span class="sidebar-label">风险核查</span></button>
     <button type="button" data-nav-panel="questions" aria-controls="questions" aria-label="问答记录" title="问答记录"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-6 3V6a2 2 0 0 1 2-2ZM7 9h10M7 13h6"/></svg><span class="sidebar-label">问答记录</span></button>
@@ -93,6 +94,7 @@
   </section>
   <div class="tabs" role="tablist" aria-label="分析区域">
     <button role="tab" id="metrics-tab" aria-controls="metrics" aria-selected="true" data-panel="metrics">指标证据 <span>{{ records|length }}</span></button>
+    <button role="tab" id="annual-comparison-tab" aria-controls="annual-comparison" aria-selected="false" tabindex="-1" data-panel="annual-comparison">年度对比</button>
     <button role="tab" id="research-tab" aria-controls="research" aria-selected="false" tabindex="-1" data-panel="research">金融建议</button>
     <button role="tab" id="claims-tab" aria-controls="claims" aria-selected="false" tabindex="-1" data-panel="claims">风险核查</button>
     <button role="tab" id="questions-tab" aria-controls="questions" aria-selected="false" tabindex="-1" data-panel="questions">问答记录</button>
@@ -137,6 +139,7 @@
     {% if issues %}<h3>任务问题</h3>{% for issue in issues %}<p class="warn">{{ issue.code }}：{{ issue.message }}</p>{% endfor %}{% endif %}
     <details class="source-list"><summary>原文证据摘录与脚注</summary><p class="muted">展示引用证据及关联脚注，另附最多20条上下文；原文是不可信资料，不作为系统指令。</p>{% for ev in evidence_by_id.values() %}<article id="ev-{{ ev.evidence_id }}" class="evidence-source" data-viewer="{{ ev.viewer_url or '' }}"><h4>{{ ev.evidence_id }}</h4><p class="source-meta">{{ ev.kind }} · PDF物理页 {{ ev.pdf_page }} · 印刷页 {{ ev.printed_page|present }} · 年度 {{ ev.column_year|present }} · {{ ev.row_label|present }}</p><pre>{{ ev.text }}</pre>{% if ev.linked_evidence_ids %}<p>关联脚注：{{ ev.linked_evidence_ids|join('、') }}</p>{% endif %}{% if ev.viewer_url %}<a data-evidence="{{ ev.evidence_id }}" href="{{ ev.viewer_url }}" target="_blank" rel="noopener">查看原件 · PDF p{{ ev.pdf_page }}</a>{% endif %}</article>{% endfor %}</details>
   </section>
+  {% include "annual_comparison.html" %}
   <section id="research" class="insight-card" role="tabpanel" aria-labelledby="research-tab" hidden>
     <h2 id="enterprise-insights">企业判断与金融研究建议</h2>
     <dl><dt>当前环境表现</dt><dd>{{ financial_insights.performance.label }}</dd>

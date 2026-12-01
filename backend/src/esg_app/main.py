@@ -595,7 +595,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         from .review_workflow import build_review_workflow
         review_workflow = build_review_workflow(business,records,checks,task_view,artifacts,
             task_runs[0] if task_runs else None,app.state.agent_starter is not None,target_candidates) if task_view else None
+        from .annual_comparison import annual_comparison
+        selected_tasks = request.query_params.getlist('compare_task') if request.query_params.get('compare_selection') == '1' else None
+        try:
+            annual = annual_comparison(app, actor, task_id, selected_tasks) if task_id else {}
+        except ValueError:
+            return HTMLResponse("<h1>400 · 请选择当前企业下有权访问的报告任务，每次最多20个。</h1>", status_code=400)
         response = templates.TemplateResponse(request, "index.html", {
+            "annual": annual,
+            "initial_panel": "annual-comparison" if request.query_params.get("panel") == "annual-comparison" else "metrics",
             "green_claims": green_claims,
             "financial_insights": financial_insights,
             "import_pending_audit": [r for r in business.get("source_import_observations", []) if r.get("pending_status") == "pending"],

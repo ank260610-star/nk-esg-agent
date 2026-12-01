@@ -1,0 +1,57 @@
+<section id="annual-comparison" class="insight-card" role="tabpanel" aria-labelledby="annual-comparison-tab" hidden>
+  <h2>多报告年度对比</h2>
+  <p>将同一企业的各年度 PDF 逐份上传并完成分析后，可在这里汇总查看。每份报告保留独立任务、证据和复核记录；本页不额外调用模型，也不改变评分。</p>
+  <p class="muted">本页汇总用于查看多年度数值，右侧评分与右上角分析导出仍对应当前任务。</p>
+  {% if annual.available %}
+  <h3>{{ annual.company_name }} · 选择参与对比的报告</h3>
+  {% if annual.limited %}<p class="warn">已默认选择最近20个报告任务，可在下方更换。</p>{% endif %}
+  <details class="annual-sources"><summary>已选 {{ annual.selected_ids|length }} 个报告任务 · 更换报告</summary>
+    <form action="/" method="get">
+      <input type="hidden" name="task_id" value="{{ task.task_id }}"><input type="hidden" name="panel" value="annual-comparison"><input type="hidden" name="compare_selection" value="1">
+      {% for source in annual.available %}<label><input type="checkbox" name="compare_task" value="{{ source.task_id }}" {% if source.selected %}checked{% endif %}>{{ source.years|join(' / ') }}年度报告 · 任务版本 {{ source.revision }}<small>{{ source.task_id }}</small></label>{% endfor %}
+      <p class="muted">每次最多选择20个任务。按当前登记的企业身份汇总，请核对报告主体一致。</p><button type="submit">更新年度对比</button>
+    </form>
+  </details>
+  {% if annual.years %}
+  <nav aria-label="年度对比内容"><a href="#annual-table">查看汇总表</a> · <a href="#annual-charts">查看柱形图</a></nav>
+  <div id="annual-table" class="annual-table-wrap" tabindex="0" role="region" aria-label="多年度指标汇总表，可横向滚动">
+    <table class="annual-table"><caption>按指标所属年度汇总；数值保留原精度，空缺不填0。不同报告对同一年披露不同数据时并列保留。</caption>
+      <thead><tr><th scope="col">指标</th>{% for year in annual.years %}<th scope="col">{{ year }}年</th>{% endfor %}</tr></thead>
+      <tbody>{% for row in annual.rows %}<tr><th scope="row">{{ row.title }}<small>{{ row.metric_id }}</small></th>
+        {% for cell in row.cells %}<td>{% if cell.conflict %}<p class="warn">披露不一致，需核对</p>{% endif %}
+          {% for item in cell.entries %}<div class="annual-entry">
+            <strong>{{ item.value|present }} {{ item.unit }}</strong><small>{{ item.status|status_label }} · {{ item.review_label }}</small>
+            <small>原值：{{ item.raw_value|present }} {{ item.raw_unit|present }}</small><small>{{ item.boundary }}</small>
+            <a href="{{ item.task_url }}" target="_blank" rel="noopener">{{ item.report_year }}年度报告 · 版本{{ item.revision }} · 打开复核</a>
+            {% for ev in item.evidence %}{% if ev.viewer_url %}<a href="{{ ev.viewer_url }}" target="_blank" rel="noopener">原文 · PDF第{{ ev.pdf_page }}页</a>{% endif %}{% else %}<a href="{{ item.pdf_url }}" target="_blank" rel="noopener">查看登记PDF</a>{% endfor %}
+            <details><summary>报告版本</summary><small>{{ item.report_id }}</small><small>SHA-256：{{ item.report_sha256|present }}</small></details>
+          </div>{% else %}<span class="muted">未提供</span>{% endfor %}
+          {% if cell.extra %}<p class="muted">另有{{ cell.extra }}条记录，请打开来源任务核对。</p>{% endif %}
+        </td>{% endfor %}</tr>{% endfor %}</tbody>
+    </table>
+  </div>
+  <h3 id="annual-charts">指标柱形图</h3>
+  <p class="muted">实心柱：已复核；虚线柱：待复核。仅并列展示数值，跨年统计范围、方法与可比性仍需核对，不自动计算同比。不同单位分图展示，不做隐式换算。</p>
+  <p class="muted">缺失、冲突、证据不完整或存在未解除限制的数据不绘制柱形；“—”表示未绘制，不代表0。</p>
+  {% for chart in annual.charts %}<figure class="annual-chart">
+    <figcaption><strong>{{ chart.title }}</strong> · 单位：{{ chart.unit }}</figcaption>
+    <div class="annual-plot" tabindex="0" role="region" aria-label="{{ chart.title }}柱形图，可横向滚动">
+      <svg width="{{ chart.width }}" height="230" viewBox="0 0 {{ chart.width }} 230" role="img" aria-labelledby="{{ chart.id }}-title {{ chart.id }}-description">
+        <title id="{{ chart.id }}-title">{{ chart.title }}年度数值，单位{{ chart.unit }}</title>
+        <desc id="{{ chart.id }}-description">各年份数值及来源见上方汇总表。空缺不填0，统计范围及可比性仍需核对。</desc>
+        <line x1="42" y1="30" x2="42" y2="175" class="annual-axis"/><line x1="42" y1="{{ chart.baseline }}" x2="{{ chart.width-18 }}" y2="{{ chart.baseline }}" class="annual-axis"/>
+        <text x="38" y="30" text-anchor="end" class="annual-tick">{{ chart.high_label }}</text><text x="38" y="185" text-anchor="end" class="annual-tick">{{ chart.low_label }}</text>
+        {% for bar in chart.bars %}
+          {% if bar.missing %}<text x="{{ bar.label_x }}" y="150" text-anchor="middle">—<title>该年度没有可绘制的当前单位数值；请查看汇总表中的缺失、冲突或限制。</title></text>
+          {% else %}<g><title>{{ bar.year }}年：{{ bar.value }} {{ chart.unit }} · {{ '已复核' if bar.confirmed else '待复核' }}</title>
+            <rect x="{{ bar.x }}" y="{{ bar.y }}" width="34" height="{{ bar.height }}" class="{{ 'annual-bar-confirmed' if bar.confirmed else 'annual-bar-pending' }}"/>
+            {% if bar.zero %}<circle cx="{{ bar.label_x }}" cy="{{ chart.baseline }}" r="3" class="annual-zero"/>{% endif %}
+            <text x="{{ bar.label_x }}" y="{{ bar.label_y }}" text-anchor="middle" class="annual-value">{{ bar.label }}</text></g>{% endif %}
+          <text x="{{ bar.label_x }}" y="215" text-anchor="middle">{{ bar.year }}</text>
+        {% endfor %}
+      </svg>
+    </div>
+  </figure>{% else %}<p class="muted">暂无可绘制数值；请先分析报告，处理证据缺失、冲突及资料限制。表格保留当前记录供核对。</p>{% endfor %}
+  {% else %}<p class="muted">请选择至少一份报告任务。</p>{% endif %}
+  {% else %}<p class="muted">当前任务缺少可用于跨报告汇总的企业或归属信息。请使用同一账号、相同企业名称逐份上传并分析各年度PDF。</p>{% endif %}
+</section>

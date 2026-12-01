@@ -60,7 +60,15 @@ function initTabs(selected='metrics') {
     button.classList.toggle('is-active',active);button.setAttribute('aria-pressed',String(active));
   });
 }
-function sameTaskURL(task) {const url=new URL('/',location.origin);url.searchParams.set('task_id',task);return url;}
+function sameTaskURL(task) {
+  const url=new URL('/',location.origin);url.searchParams.set('task_id',task);
+  if(root().dataset.comparisonSelected==='true'){
+    url.searchParams.set('compare_selection','1');
+    const ids=JSON.parse(root().dataset.comparisonTasks||'[]');
+    if(Array.isArray(ids))ids.forEach(id=>url.searchParams.append('compare_task',id));
+  }
+  return url;
+}
 async function request(url,options={}) {
   const controller=new AbortController();controllers.add(controller);
   const timeout=setTimeout(()=>controller.abort(),20000);
@@ -266,7 +274,7 @@ const dialog=document.getElementById('evidence-dialog');
 document.getElementById('close-evidence').addEventListener('click',()=>dialog.close());
 dialog.addEventListener('close',()=>{pdfController?.abort();pdfController=null;document.getElementById('pdf-frame').removeAttribute('src');lastFocus?.focus();});
 window.addEventListener('pagehide',()=>{generation++;clearPoll();controllers.forEach(c=>c.abort());pdfController?.abort();});
-initTabs();syncSidebar();syncEditors();startPolling();
+initTabs(root().dataset.initialPanel||'metrics');syncSidebar();syncEditors();startPolling();
 
 async function loadAudit(){
   const target=root().querySelector('[data-audit-events]');target.textContent='正在读取复核历史…';
