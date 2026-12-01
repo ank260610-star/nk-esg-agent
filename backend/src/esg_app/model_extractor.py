@@ -14,8 +14,8 @@ from jsonschema import Draft202012Validator, ValidationError
 from .retrieval import EvidenceStore, METRIC_ALIASES, search_evidence
 from .schemas import make_issue
 
-PROMPT_VERSION = "metric-extraction-v0.2.1-json-object"
-EXTRACTOR_VERSION = "deepseek-http-evidence-v1"
+PROMPT_VERSION = "metric-extraction-v0.2.2-energy-total-json-object"
+EXTRACTOR_VERSION = "deepseek-http-evidence-v2-energy-total"
 
 
 class ModelOutputError(ValueError):
@@ -184,16 +184,18 @@ class DeepSeekExtractor:
                         quoted,
                     )
                 if unverified:
+                    scope_unverified = candidate.get("metric_id") == "E04" and not energy_total_grounded(candidate, by_id)
                     candidate.update(
                         value=None,
                         raw_value=None,
                         status="unknown",
-                        extraction_note="候选原值、单位或未经验证的换算无法与所引证据核对，需人工复核",
+                        extraction_note=("所引证据未证明该数值为能源总耗量；能源分项、强度或孤立表头不能替代总量，需核对原文"
+                                         if scope_unverified else "候选原值、单位或未经验证的换算无法与所引证据核对，需人工复核"),
                     )
                     issues.append(
                         make_issue(
-                            "MODEL_VALUE_UNVERIFIED",
-                            "Candidate value or unit is not grounded in its cited evidence",
+                            "MODEL_SCOPE_UNVERIFIED" if scope_unverified else "MODEL_VALUE_UNVERIFIED",
+                            "Energy total scope is not supported by the cited value row" if scope_unverified else "Candidate value or unit is not grounded in its cited evidence",
                             report_id=candidate["report_id"],
                         )
                     )
@@ -288,4 +290,37 @@ def grounded(candidate, evidence):
         and canonical
         and unit_identity(raw_unit) == unit_identity(canonical)
         and unit_is_cited(raw_unit, text)
+        and (candidate.get("metric_id") != "E04" or energy_total_grounded(candidate, evidence))
     )
+
+
+def energy_total_grounded(candidate, evidence):
+    """Require a total label and its value in one source row, not a page heading.
+
+    Structured cell evidence may carry the label separately. Unstructured text
+    must contain both on one line/clause. No component summation is inferred.
+    """
+    total = r"(?:能源(?:消耗|消费|耗用)?总量|能源总(?:耗量|消耗量|消费量)|总能耗|综合能源(?:消耗|消费|耗用)量|total\s+energy\s+(?:consumption|use))"
+    component = r"(?:间接|直接|不可再生|可再生|外购|购入|电力|天然气|汽油|柴油|煤炭|光伏|强度|密度|indirect|direct|renewable|electricity|intensity)"
+    raw = normalized(str(candidate.get('raw_value') or '')).replace(',', '').strip()
+    if not raw:
+        return False
+    number = r"(?<![0-9.])" + re.escape(raw) + r"(?![0-9.])"
+    for eid in candidate.get('evidence_ids', []):
+        ev = evidence.get(eid)
+        if ev is None:
+            continue
+        if ev.get('report_id') != candidate.get('report_id') or ev.get('column_year') not in (None, candidate.get('metric_year')):
+            continue
+        text = normalized(ev.get('text') or '').replace(',', '')
+        label = normalized(ev.get('row_label') or '')
+        if label and (not re.search(total, label) or re.search(component, label)):
+            continue
+        for line in re.split(r"[\n\r;。]", text):
+            if not re.search(number, line) or not unit_is_cited(candidate.get('raw_unit') or '', line):
+                continue
+            if re.search(component, line):
+                continue
+            if re.search(total, line) or label:
+                return True
+    return False
