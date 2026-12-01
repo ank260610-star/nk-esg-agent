@@ -215,6 +215,7 @@ def normalized(text):
 
 
 UNIT_ALIASES = (
+    {"t", "吨"},
     {"tco2e", "吨二氧化碳当量"},
     {"mwh", "兆瓦时"},
     {"kwh", "千瓦时"},
