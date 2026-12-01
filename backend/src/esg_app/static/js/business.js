@@ -1,4 +1,4 @@
-import {RequestError, decodeResponse, runStatus, revisionFrom, buildMetricReview} from './business-client.js?v=run-control-1';
+import {RequestError, decodeResponse, runStatus, revisionFrom, buildMetricReview} from './business-client.js?v=optional-review-1';
 
 const root=()=>document.getElementById('business-root');
 const feedback=document.getElementById('feedback');
@@ -143,7 +143,7 @@ async function poll(runId, task, epoch) {
     if(epoch!==generation||root().dataset.taskId!==task)return;
     const status=renderRun(data);
     if(status.active){pollDelay=Math.min(pollDelay*1.3,8000);timer=setTimeout(()=>poll(runId,task,epoch),pollDelay);return;}
-    pollingRun=null;const ok=await refresh();if(ok)notify(data.status==='waiting_review'?'运行暂停，待人工复核；请检查未知指标与检查建议。':data.status==='failed'?`运行失败：${data.error || '未提供原因'}`:`${status.label}，已刷新当前任务结果。`,data.status==='failed');
+    pollingRun=null;const ok=await refresh();if(ok)notify(data.status==='waiting_review'?'分析已暂停，已有结果可直接查看或导出；核对与修正按需展开。':data.status==='failed'?`运行失败：${data.error || '未提供原因'}`:`${status.label}，已刷新当前任务结果。`,data.status==='failed');
   }catch(error){if(root().dataset.taskId===task&&(epoch===generation||error.code==='SNAPSHOT_UNAVAILABLE')){pollingRun=null;notify(`${error.message} 已停止轮询，请刷新任务后再查询。`,true);}}
 }
 function startPolling() {
@@ -184,7 +184,7 @@ document.addEventListener('submit',async event=>{
     }else{
       const revision=revisionFrom(data,payload);confirmed=true;keys.delete(draft);drafts.delete(draft);
       const loaded=await refresh({preserve:false,expected:revision});restoreDrafts();
-      if(loaded&&['metric','review','disposition','target'].includes(operation))root().querySelector('.next-step-card')?.scrollIntoView({block:'start',behavior:window.matchMedia?.('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
+      if(loaded&&['metric','review','disposition','target'].includes(operation)){const guide=root().querySelector('.next-step-card');if(guide){guide.open=true;guide.scrollIntoView({block:'start',behavior:window.matchMedia?.('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});}}
       if(loaded)notify(operation==='target'?'核心碳目标已保存；T01—T04仍需逐项核查，旧导出已标记过期。':operation==='metric'?'指标复核已保存，已刷新记录、检查和旧导出的过期状态。':['review','disposition'].includes(operation)?`人工核查已保存，当前revision ${root().dataset.revision}，已刷新评分和导出状态。`:'服务端导出已生成，请在右侧下载。');
     }
   }catch(error){

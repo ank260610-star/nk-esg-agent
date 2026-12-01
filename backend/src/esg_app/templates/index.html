@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>澄境 · 环境披露业务工作台</title>
-<link rel="stylesheet" href="/static/business.css?v=annual-1"><link rel="stylesheet" href="/static/workspace.css?v=upload-dialog-1"><script type="module" src="/static/js/business.js?v=annual-1"></script>
+<link rel="stylesheet" href="/static/business.css?v=optional-review-1"><link rel="stylesheet" href="/static/workspace.css?v=upload-dialog-1"><script type="module" src="/static/js/business.js?v=optional-review-1"></script>
 <script type="module" src="/static/js/report-upload.js?v=dialog-1"></script>
 </head>
 <body>
@@ -62,17 +62,18 @@
 <main class="analysis" tabindex="0">
   <div class="panel-heading"><div><div class="section-label">ANALYSIS</div><h2>分析工作区</h2></div><button type="button" data-refresh>刷新任务</button></div>
   {% if review_workflow.stage != 'running' %}
-  <section class="next-step-card" aria-labelledby="next-step-heading">
+  {% if records or checks %}<section class="result-summary" aria-label="当前分析结果"><h3>分析结果</h3><p>可直接查看和导出当前结果；未确认内容仅作初步参考。</p><button type="button" data-review-next data-review-target="export" data-review-panel="" {% if busy %}disabled{% endif %}>导出当前结果</button></section>{% endif %}
+  <details class="next-step-card optional-review" aria-labelledby="next-step-heading"><summary>核对与修正（可选）</summary>
     <div><span class="section-label">人工复核指引</span><h3 id="next-step-heading">{{ review_workflow.title }}</h3></div>
     <p>{{ review_workflow.description }}</p>
     <ol class="review-roadmap"><li>核对指标：待处理 {{ review_workflow.metrics.pending }} / {{ review_workflow.metrics.total }} 项{% if review_workflow.metrics.missing %}，另缺 {{ review_workflow.metrics.missing }} 项结果{% endif %}</li><li>核对检查：待处理 {{ review_workflow.checks.pending }} / {{ review_workflow.checks.total }} 项{% if review_workflow.checks.missing %}，另缺 {{ review_workflow.checks.missing }} 项建议{% endif %}</li><li>生成并检查当前版本报告</li></ol>
     {% if review_workflow.primary %}<button type="button" data-review-next data-review-target="{{ review_workflow.primary.target }}" data-review-panel="{{ review_workflow.primary.panel or '' }}">{{ review_workflow.primary.label }}</button>{% endif %}
     <p class="muted">每项只需选择适用的处理方式；资料不足也能留下核查记录，不必为了清空待办而确认未知值。</p>
-  </section>
+  </details>
   {% endif %}
   <section class="run-card" id="run-controls" aria-label="运行状态">
-    <div><h3>智能体运行</h3><span class="status">{{ '正在停止' if busy and latest.cancel_requested else (run_status|status_label if run_status else '尚未运行') }}</span></div>
-    {% if run_status == 'waiting_review' %}<p class="warn">当前暂停，等待人工处理。请查看原文后逐项确认指标及检查建议，或记录公开资料不足及使用限制；继续原会话不代表已满足整链验收。</p>
+    <div><h3>智能体运行</h3><span class="status">{{ '正在停止' if busy and latest.cancel_requested else ('已暂停，可查看结果' if run_status == 'waiting_review' else (run_status|status_label if run_status else '尚未运行')) }}</span></div>
+    {% if run_status == 'waiting_review' %}<p class="warn">分析已暂停，已有结果可直接查看或导出；需要完善结论时再展开可选复核。未确认内容仍作为初步结果，不代表完整验收。</p>
     {% elif run_status == 'completed_with_limitations' %}<p class="warn">核查流程已完成，仍存在未证实事项和使用限制。未知值与缺失标记保留，不能当作数据已全部确认或Task 7已验收。</p>
     {% elif run_status == 'completed' %}<p>本轮运行结束，请核对结果和版本；不等于Task 7项目验收通过。</p>
     {% elif busy %}<p data-run-note>{{ "已收到取消请求，正在停止运行；停止完成前不会启动新运行。" if latest.cancel_requested else "任务正在执行。模型思考或等待期间，已保存步骤可能暂不变化。" }}</p>
@@ -104,7 +105,7 @@
     <p class="muted">按服务端有效记录展示，提取状态与人工确认状态独立。原值保留原文精度。</p>
     <details class="audit-panel"><summary>指标复核历史</summary><button type="button" data-audit>读取／刷新复核历史</button><div data-audit-events aria-live="polite"></div></details>
     {% for r in records %}
-    <article class="metric-card"><div class="metric-title"><h3>{{ r.metric_id }} · {{ r.metric_year }}年<br><small>{{ metric_names.get(r.metric_id, r.metric_id) }}</small></h3><span class="badge">{{ r.status|status_label }}</span><span class="badge">{{ ('已核查 · 资料不足' if review_dispositions.get(('metric', r.record_id), {}).get('decision') == 'insufficient_evidence' else '已人工确认') if r.record_id in review_workflow.metric_completed else '待复核' }}</span></div>
+    <article class="metric-card"><div class="metric-title"><h3>{{ r.metric_id }} · {{ r.metric_year }}年<br><small>{{ metric_names.get(r.metric_id, r.metric_id) }}</small></h3><span class="badge">{{ r.status|status_label }}</span><span class="badge">{{ ('已核查 · 资料不足' if review_dispositions.get(('metric', r.record_id), {}).get('decision') == 'insufficient_evidence' else '已人工确认') if r.record_id in review_workflow.metric_completed else '未人工确认' }}</span></div>
       <dl class="metric-values"><dt>原值 / 原单位</dt><dd>{{ r.raw_value|present }} <small>{{ r.raw_unit|present }}</small></dd><dt>标准值 / 标准单位</dt><dd>{{ r.value|present }} <small>{{ r.canonical_unit|present }}</small></dd></dl>
       <p>来源：{{ r.origin|present }} · 报告 {{ r.report_id|present }}</p>
       {% if r.extraction_note %}<p class="warn">{{ r.extraction_note }}</p>{% endif %}
@@ -209,7 +210,7 @@
   {% if import_pending_audit %}<details class="check-card"><summary>导入时的待确认记录（原始审计快照）</summary>
   <p class="muted">此处保留原始分流，不表示已完成核查；当前处理状态见各指标的人工处置。</p>
   {% for item in import_pending_audit %}<article><strong>{{ item.obs_id }} · {{ item.year }} · {{ item.raw_indicator }}</strong><p>{{ item.import_batch }}：{{ item.caveat }}</p><p>缺失材料：{{ item.missing_materials }}</p></article>{% endfor %}</details>{% endif %}
-  <section class="review-section" aria-labelledby="review"><h3 id="review">人工复核</h3><p class="muted">先处理待复核项；已核查但资料不足的记录仍保留限制，不代表事实已确认或可以计分。</p>
+  <details class="review-section optional-review" aria-labelledby="review"><summary id="review">人工复核（可选）</summary><p class="muted">先处理待复核项；已核查但资料不足的记录仍保留限制，不代表事实已确认或可以计分。</p>
   {% for group_key, group_title in [('pending', '待复核'), ('completed', '已复核')] %}
   <details class="review-group" data-review-group="{{ group_key }}"><summary>{{ group_title }} <span class="badge">{{ review_groups[group_key]|length }} 项</span></summary>
   {% for c in review_groups[group_key] %}<details class="check-card"><summary id="check-review-{{ c.check_id }}">{{ check_names.get(c.check_id, '其他披露检查') }} <small>{{ '已核查 · 资料不足' if group_key == 'completed' and review_dispositions.get(('check', c.check_id), {}).get('decision') == 'insufficient_evidence' else c.status|status_label }}</small></summary><p class="muted">规则编号：{{ c.check_id }} · {{ c.review_state|default('unreviewed')|status_label }}</p><p>检查标准：{{ rule_titles.get(c.check_id, c.check_id) }}</p><p>来源：{{ c.origin|present }}</p><p>{{ c.reason or c.missing_information or '未提供判定理由' }}</p>{% if c.suggestion %}<p>建议：{{ c.suggestion }}</p>{% endif %}
@@ -220,7 +221,7 @@
     {{ disposition_form('check', c.check_id) }}
   </details>{% else %}<p class="muted">{{ '当前没有待复核项。' if group_key == 'pending' else '尚无已复核项。' }}</p>{% endfor %}
   </details>{% endfor %}
-  </section>
+  </details>
 
 </aside>
 </div>
