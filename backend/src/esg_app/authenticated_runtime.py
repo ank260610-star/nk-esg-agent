@@ -97,7 +97,7 @@ def install_auth(app, config):
         async def respond():
             path = request.url.path
             if path == '/health':
-                return JSONResponse({'status':'ok', 'authenticated_runtime':True, 'model_cap_cny':5})
+                return JSONResponse({'status':'ok', 'authenticated_runtime':True, 'model_cap_cny':config['cap_micro'] / 1_000_000})
             if path == '/agent/tool':
                 # Internal SDK is confined to a direct loopback origin + task token.
                 # Tunnel/proxy requests never gain this exception, even with a token.

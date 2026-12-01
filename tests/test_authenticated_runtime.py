@@ -271,6 +271,8 @@ def test_authorized_ten_cny_runtime_uses_same_cap_and_checkpoint(tmp_path, monke
         monkeypatch.setenv(key, '')
     config = configuration(tmp_path)
     config['cap_micro'] = 10_000_000
-    create_runtime(config)
+    app = create_runtime(config)
+    client = TestClient(app, base_url='http://127.0.0.1:18772')
+    assert client.get('/health').json()['model_cap_cny'] == 10
     assert os.environ['ESG_BUDGET_CAP_MICRO'] == '10000000'
     assert os.environ['ESG_BUDGET_CHECKPOINT_MICRO'] == '10000000'
