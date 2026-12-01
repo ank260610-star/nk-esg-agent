@@ -140,3 +140,23 @@ systemctl --user status nk-esg-model.service --no-pager -l
 ```
 
 此处截图只证明修复前服务inactive，尚未取得修复后目标服务器成功启动的证据。先确认新服务健康，再恢复隧道启用及linger检查；原安装器在enable --now阶段停止，没有完成这些后续步骤。
+
+## 实机恢复与公网匿名检查（2026-12-01）
+
+用户已在服务器原地修复两个单元文件。模型服务显示enabled / active，PID195162；服务器127.0.0.1:37575健康检查返回 `status=ok, authenticated_runtime=true, model_cap_cny=5`。隧道服务enabled / active，PID195269。截图的active状态仅代表取样时进程状态，不替代持续运行或重启验收。
+
+当次临时公网地址：https://undertake-theory-how-brad.trycloudflare.com 。代理从外部以开启证书校验的HTTPS访问取得：
+
+| 请求 | 实测 |
+| --- | --- |
+| GET /health | 200，返回认证运行时和5元上限的最小摘要 |
+| GET /，不带凭据 | 401，WWW-Authenticate要求Basic登录 |
+| GET /reports/new，伪造X-User及本地身份cookie | 401 |
+| POST /tasks/authorization-probe-not-a-task/agent-runs，无凭据、空JSON | 401，未启动任务 |
+| POST /agent/tool，无凭据、get_rulebook探测 | 403，公网不能直连内部工具 |
+
+外部检查没有使用网站密码，没有读取任务或PDF，没有发起模型调用。首次本机系统Python缺少CA链导致客户端证书校验失败，改用已有certifi受信CA包后保持证书校验成功；未关闭TLS验证，不能将首次客户端错误记成站点证书故障。
+
+`Linger=no` 为用户实机输出：用户服务退出登录后的持续运行、开机恢复条件尚未补齐，需管理员确认并为该账号启用linger，随后实测退出SSH及重启。临时域名也不满足固定公网域名交付要求。
+
+待验：本人登录新地址、原任务和PDF归属访问、5元账本下真实模型分析及提取、人工复核与当前版本导出、真实原会话恢复、退出登录/重启、固定域名与备份恢复。不能将本次匿名门禁通过等同于Task7或正式交付通过。旧18001仍指向旧测试服务，不会随新公网入口自动切换。
