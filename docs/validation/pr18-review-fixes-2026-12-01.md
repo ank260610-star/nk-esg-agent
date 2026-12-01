@@ -14,9 +14,11 @@
 
 本次补充19个回归案例：带绑定及旧版无绑定令牌的恢复后读写拒绝、其他任务令牌保留、事务失败回滚；10种不同或带前缀单位、4种合法吨/t引用、2种复合单位或英文单词反例。
 
-执行环境在提交修复前断开。本次新增和全量回归均未运行，Docker镜像构建也未运行；不能将此前基线的679 passed / 30 subtests、26项前端和11项插件成绩写成本次修复后成绩。没有真实模型调用、正式业务修改、服务器部署或合并。
+提交5600958时执行环境断开，随后环境恢复并同步到该提交完成复验：修复相关73项通过；Python全量698 passed、30 subtests passed，0 skipped；前端26项通过；插件TypeScript检查及11项测试通过。19个新增回归已纳入验证。保留1项既有Starlette弃用提示。
 
-环境恢复后至少执行：
+Docker仍未完成：docker info连接本机守护进程返回permission denied，不能据此宣称验证镜像已构建或Linux容器回归已通过。没有真实模型调用、正式业务修改、服务器部署或合并。
+
+复验及待完成的容器验证命令：
 
 ~~~sh
 python -m pytest tests/test_authenticated_runtime.py tests/test_unit_identity.py tests/test_model_extractor.py tests/test_run_control.py -q
@@ -28,4 +30,4 @@ docker build --platform linux/amd64 -f deploy/Dockerfile.verify -t esg-pr18-veri
 docker run --rm --network none --read-only --tmpfs /tmp:rw,size=512m --cap-drop ALL --security-opt no-new-privileges esg-pr18-verify python -m pytest -q -p no:cacheprovider tests/test_authenticated_runtime.py tests/test_prepare_model_backend.py tests/test_run_control.py tests/test_unit_identity.py
 ~~~
 
-回归通过后再关闭这三项审核问题；实机模型、原会话恢复、linger及固定公网入口仍需独立验收。
+令牌失效与单位边界问题的新增回归均已通过；验证镜像已补git依赖，但其构建和Linux运行仍待Docker可用环境执行。PR草稿状态保持，实机模型、原会话恢复、linger及固定公网入口仍需独立验收。
