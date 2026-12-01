@@ -55,7 +55,7 @@
   {% else %}<p class="muted">报告元数据待补齐。</p>{% endfor %}
   <p class="muted">绑定报告：{{ report_ids|join('、') or '未登记' }}</p>
 
-  <div class="sidebar-bottom"><p>自建试验规则，非官方评分。</p><p>{{ '公网内测由认证网关保护，模型预算为0。' if public_mode else '本地用户会话仅供原型调试，不能作为公网认证。' }}</p></div>
+  <div class="sidebar-bottom"><p>自建试验规则，非官方评分。</p><p>{% if authenticated_runtime %}登录保护已启用；首轮模型累计预算上限为5元。{% elif public_mode %}公网内测由认证网关保护，模型预算为0。{% else %}本地用户会话仅供原型调试，不能作为公网认证。{% endif %}</p></div>
   </div>
 </aside>
 <main class="analysis" tabindex="0">

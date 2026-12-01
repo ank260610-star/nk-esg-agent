@@ -612,6 +612,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "rule_titles": {c['check_id']: c['title'] for c in app.state.rulebook['checks']},
             "runner_available": app.state.agent_starter is not None,
             "public_mode": settings.public_mode,
+            "authenticated_runtime": getattr(app.state, "authenticated_runtime", False),
             "target_candidates": target_candidates,
             "target_selection": business.get('target_selection'),
             "target_selection_events": business.get('target_selection_events', []),
