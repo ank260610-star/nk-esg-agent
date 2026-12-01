@@ -17,7 +17,7 @@ import re
 import stat
 import threading
 import time
-from urllib.parse import urlencode, urlsplit
+from urllib.parse import urlsplit
 
 from fastapi.responses import JSONResponse
 from .config import Settings
@@ -160,11 +160,6 @@ def install_auth(app, config):
                     return failure(400, 'DUPLICATE_TASK')
                 if ids and not own_task(ids[0]):
                     return failure(404, 'NOT_FOUND')
-                if not ids:
-                    with app.state.tasks.transaction() as db:
-                        tid = next((tid for tid, raw in db.execute('SELECT task_id,results FROM tasks') if owned(json.loads(raw), actor)), None)
-                    if tid:
-                        request.scope['query_string'] = urlencode({'task_id':tid}).encode()
             match = re.match(r'^/tasks/([^/]+)', path)
             if match and not own_task(match[1]):
                 return failure(404, 'NOT_FOUND')

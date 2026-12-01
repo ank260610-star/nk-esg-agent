@@ -28,3 +28,16 @@ def test_home_only_lists_owned_history_and_new_user_starts_empty(secured):
     assert '当前没有任务' in response.text and 'task-history' not in response.text
     assert 'alice_task' not in response.text and 'bob_task' not in response.text
     assert client.get('/?task_id=bob_task', headers=headers()).status_code == 404
+
+
+def test_authenticated_model_home_keeps_upload_first_and_hides_unowned(tmp_path):
+    from test_authenticated_runtime import secured as model_secured, basic
+    app, client = model_secured(tmp_path)
+    app.state.tasks.register_task('unowned-history', 0, {'report_ids': []})
+    response = client.get('/', headers=basic())
+    assert response.status_code == 200
+    assert '上传报告，开始分析' in response.text and 'data-task-id=""' in response.text
+    assert 'href="/?task_id=t"' in response.text
+    assert 'foreign' not in response.text and 'unowned-history' not in response.text
+    assert client.get('/?task_id=t', headers=basic()).status_code == 200
+    assert client.get('/?task_id=unowned-history', headers=basic()).status_code == 404

@@ -501,7 +501,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         actor = request.headers.get('x-user') or request.cookies.get('esg_user') or 'local_user'
         from .review_dispositions import can_review
         from .public_gate import owned
-        visible = owned if settings.public_mode else can_review
+        visible = owned if settings.public_mode or getattr(request.state, "authenticated_user", None) else can_review
         history = []
         if not task_id:
             for tid, view in reversed(list(store._tasks.items())):
