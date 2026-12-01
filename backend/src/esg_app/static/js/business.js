@@ -1,4 +1,4 @@
-import {RequestError, decodeResponse, runStatus, revisionFrom, buildMetricReview} from './business-client.js';
+import {RequestError, decodeResponse, runStatus, revisionFrom, buildMetricReview} from './business-client.js?v=run-control-1';
 
 const root=()=>document.getElementById('business-root');
 const feedback=document.getElementById('feedback');
@@ -86,13 +86,47 @@ async function refresh({preserve=true, expected=null}={}) {
   finally{clearTimeout(timeout);controllers.delete(controller);}
 }
 function clearPoll(){clearTimeout(timer);timer=null;}
+function renderRun(data) {
+  const status=runStatus(data.status,data.cancel_requested);
+  const target=root().querySelector('.run-card .status');if(target)target.textContent=status.label;
+  const button=root().querySelector('[data-run-cancel]');
+  if(button){button.hidden=!status.active;button.disabled=Boolean(data.cancel_requested);button.textContent=data.cancel_requested?'正在停止…':'取消本轮运行';}
+  const note=root().querySelector('[data-run-note]');
+  if(note&&data.cancel_requested)note.textContent='已收到取消请求，正在停止运行；停止完成前不会启动新运行。';
+  const progress=data.progress;
+  if(progress&&Number.isSafeInteger(progress.completed)&&Number.isSafeInteger(progress.total)){
+    const bar=root().querySelector('[data-run-progress]');if(bar){bar.max=progress.total;bar.value=progress.completed;}
+    const label=root().querySelector('[data-run-progress-label]');if(label)label.textContent=`已保存处理步骤 ${progress.completed}/${progress.total}`;
+    const steps=root().querySelector('[data-run-steps]');
+    if(steps&&Array.isArray(progress.steps)){
+      steps.replaceChildren(...progress.steps.map(step=>{const li=document.createElement('li');li.textContent=`${step.label}：${step.done}/${step.total}${step.complete?' · 已保存':''}`;return li;}));
+    }
+    const last=root().querySelector('[data-run-last-action]');if(last)last.textContent=progress.last_action?`最近完成工具：${progress.last_action}`:'';
+  }
+  return status;
+}
+let cancelling=false;
+document.addEventListener('click',async event=>{
+  const button=event.target.closest('[data-run-cancel]');if(!button||cancelling||button.disabled)return;
+  const task=root().dataset.taskId,runId=button.dataset.runId;
+  cancelling=true;button.disabled=true;
+  try{
+    const {data}=await request(`/tasks/${encodeURIComponent(task)}/agent-runs/${encodeURIComponent(runId)}/cancel`,{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
+    if(root().dataset.taskId!==task)return;
+    const status=renderRun(data);
+    notify(status.active?'取消请求已受理，正在等待运行退出；已保存结果与费用记录保留。':`${status.label}，请核对当前结果。`);
+    if(status.active){clearPoll();timer=setTimeout(()=>poll(runId,task,generation),500);}else{await refresh();}
+  }catch(error){
+    notify(`取消结果尚未确认。${error.message} 请刷新查询运行状态。`,true);
+    if(root().dataset.taskId===task){clearPoll();timer=setTimeout(()=>poll(runId,task,generation),500);}
+  }finally{cancelling=false;}
+});
 async function poll(runId, task, epoch) {
   clearPoll();if(epoch!==generation||root().dataset.taskId!==task)return;
   try{
     const {data}=await request(`/tasks/${encodeURIComponent(task)}/agent-runs/${encodeURIComponent(runId)}`);
     if(epoch!==generation||root().dataset.taskId!==task)return;
-    const status=runStatus(data.status);
-    const target=root().querySelector('.run-card .status');if(target)target.textContent=status.label;
+    const status=renderRun(data);
     if(status.active){pollDelay=Math.min(pollDelay*1.3,8000);timer=setTimeout(()=>poll(runId,task,epoch),pollDelay);return;}
     pollingRun=null;const ok=await refresh();if(ok)notify(data.status==='waiting_review'?'运行暂停，待人工复核；请检查未知指标与检查建议。':data.status==='failed'?`运行失败：${data.error || '未提供原因'}`:`${status.label}，已刷新当前任务结果。`,data.status==='failed');
   }catch(error){if(root().dataset.taskId===task&&(epoch===generation||error.code==='SNAPSHOT_UNAVAILABLE')){pollingRun=null;notify(`${error.message} 已停止轮询，请刷新任务后再查询。`,true);}}

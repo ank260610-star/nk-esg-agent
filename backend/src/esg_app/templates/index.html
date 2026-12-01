@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>澄境 · 环境披露业务工作台</title>
-<link rel="stylesheet" href="/static/business.css?v=review-groups-1"><link rel="stylesheet" href="/static/workspace.css?v=upload-dialog-1"><script type="module" src="/static/js/business.js?v=glass-1"></script>
+<link rel="stylesheet" href="/static/business.css?v=run-control-1"><link rel="stylesheet" href="/static/workspace.css?v=upload-dialog-1"><script type="module" src="/static/js/business.js?v=run-control-1"></script>
 <script type="module" src="/static/js/report-upload.js?v=dialog-1"></script>
 </head>
 <body>
@@ -61,18 +61,26 @@
 <main class="analysis" tabindex="0">
   <div class="panel-heading"><div><div class="section-label">ANALYSIS</div><h2>分析工作区</h2></div><button type="button" data-refresh>刷新任务</button></div>
   <section class="run-card" aria-label="运行状态">
-    <div><h3>智能体运行</h3><span class="status">{{ run_status|status_label if run_status else '尚未运行' }}</span></div>
+    <div><h3>智能体运行</h3><span class="status">{{ '正在停止' if busy and latest.cancel_requested else (run_status|status_label if run_status else '尚未运行') }}</span></div>
     {% if run_status == 'waiting_review' %}<p class="warn">当前暂停，等待人工处理。请查看原文后逐项确认指标及检查建议，或记录公开资料不足及使用限制；继续原会话不代表已满足整链验收。</p>
     {% elif run_status == 'completed_with_limitations' %}<p class="warn">核查流程已完成，仍存在未证实事项和使用限制。未知值与缺失标记保留，不能当作数据已全部确认或Task 7已验收。</p>
     {% elif run_status == 'completed' %}<p>本轮运行结束，请核对结果和版本；不等于Task 7项目验收通过。</p>
-    {% elif busy %}<p>任务正在执行。仅显示服务端状态，不模拟阶段完成进度。</p>
+    {% elif busy %}<p data-run-note>{{ "已收到取消请求，正在停止运行；停止完成前不会启动新运行。" if latest.cancel_requested else "任务正在执行。模型思考或等待期间，已保存步骤可能暂不变化。" }}</p>
     {% elif run_status == 'failed' %}<p class="warn">运行失败：{{ latest.error|present }}</p>
     {% elif run_status == 'cancelled' %}<p>服务端已取消本轮运行。</p>{% endif %}
     {% if not runner_available %}<p class="muted">运行宿主未配置：可以查看、复核检查项和导出，不能启动或继续模型任务。</p>{% endif %}
+    {% if run_progress %}<div class="run-progress">
+      <p data-run-progress-label>已保存处理步骤 {{ run_progress.completed }}/{{ run_progress.total }}</p>
+      <progress data-run-progress value="{{ run_progress.completed }}" max="{{ run_progress.total }}" aria-label="已保存的处理步骤"></progress>
+      <ul data-run-steps>{% for step in run_progress.steps %}<li>{{ step.label }}：{{ step.done }}/{{ step.total }}{{ ' · 已保存' if step.complete else '' }}</li>{% endfor %}</ul>
+      <p data-run-last-action class="muted">{% if run_progress.last_action %}最近完成工具：{{ run_progress.last_action }}{% endif %}</p>
+      <small>{{ run_progress.note }}</small>
+    </div>{% endif %}
     <div class="run-actions">
       <form data-operation="run" data-draft="start" action="/tasks/{{ task.task_id|urlencode }}/agent-runs" method="post"><input type="hidden" name="mode" value="full_evaluation"><input type="hidden" name="expected_revision" value="{{ task.revision }}"><button type="submit" {% if busy or not runner_available %}disabled{% endif %}>启动分析</button></form>
       <form data-operation="run" data-draft="resume" action="/tasks/{{ task.task_id|urlencode }}/agent-runs" method="post"><input type="hidden" name="mode" value="resume"><input type="hidden" name="expected_revision" value="{{ task.revision }}"><button type="submit" {% if busy or not runner_available or run_status not in ['waiting_review','waiting_budget'] %}disabled{% endif %}>继续原会话</button></form>
-    </div><p class="muted">取消接口尚未提供，页面不提供假取消按钮。超时或断连时先查询状态。</p>
+      {% if busy %}<button type="button" data-run-cancel data-run-id="{{ latest.run_id }}" {% if latest.cancel_requested %}disabled{% endif %}>{{ '正在停止…' if latest.cancel_requested else '取消本轮运行' }}</button>{% endif %}
+    </div><p class="muted">取消后保留已保存结果及费用记录；已发出的模型请求仍可能计费。断网或超时时先刷新查询，不代表已取消。</p>
   </section>
   <div class="tabs" role="tablist" aria-label="分析区域">
     <button role="tab" id="metrics-tab" aria-controls="metrics" aria-selected="true" data-panel="metrics">指标证据 <span>{{ records|length }}</span></button>
@@ -134,13 +142,16 @@
   </section>
   <section id="claims" class="insight-card" role="tabpanel" aria-labelledby="claims-tab" hidden>
     <h2 id="green-claims-heading">漂绿风险线索核查</h2><p>{{ green_claims.summary }}</p>
-    <p class="muted">正文证据扫描 {{ green_claims.coverage.scanned_sources }}/{{ green_claims.coverage.text_sources }} · 候选 {{ green_claims.coverage.candidate_count }} 条 · 展示 {{ green_claims.coverage.displayed_count }} 条。候选声明均待人工核查，不作漂绿认定。</p>
-    {% if green_claims.coverage.candidate_limit_reached or green_claims.coverage.text_truncated or green_claims.coverage.display_truncated %}<p class="warn">扫描或展示达到上限，请进一步人工核对未覆盖内容。</p>{% endif %}
+    <p>已发现 {{ green_claims.coverage.candidate_count }} 条待核查环保声明，当前展示 {{ green_claims.coverage.displayed_count }} 条。</p>
+    <p class="muted">这些声明仅用于提示核查方向，不代表企业存在漂绿；需结合原文和支持证据逐条核实。</p>
+    {% if green_claims.coverage.display_truncated %}<p class="warn">另有 {{ green_claims.coverage.candidate_count - green_claims.coverage.displayed_count }} 条待核查声明未在本页展示。</p>{% endif %}
+    {% if green_claims.coverage.candidate_limit_reached %}<p class="warn">筛查达到数量上限，部分正文证据可能尚未扫描，请补充人工核查。</p>{% endif %}
+    {% if green_claims.coverage.text_truncated %}<p class="warn">部分较长正文未完整扫描，请结合原文补充核查。</p>{% endif %}
     {% for c in green_claims.findings %}<details class="insight-action" {% if c.status == 'potential_inconsistency' %}open{% endif %}><summary>{{ c.status_label }}</summary>
-    <h3>{{ c.claim_type_label }} · 候选</h3><blockquote class="claim-quote">{{ c.quote }}</blockquote><p class="muted">{{ c.report_id }} · PDF物理页 {{ c.pdf_page }}{% if c.context_truncated %} · 长段落仅展示节选，需查看完整上下文{% endif %}</p>
+    <h3>{{ c.claim_type_label }} · 待核查声明</h3><blockquote class="claim-quote">{{ c.quote }}</blockquote><p class="muted">{{ c.report_id }} · PDF物理页 {{ c.pdf_page }}{% if c.context_truncated %} · 长段落仅展示节选，需查看完整上下文{% endif %}</p>
     <p><strong>核查发现：</strong>{{ c.reason }}</p><p>替代解释：{{ c.alternative_explanation }}</p><p><strong>下一步：</strong>{{ c.next_step }}</p><p class="muted">所需材料：{{ c.required_materials|join('；') }}</p>
     {% for eid in c.evidence_ids %}{% set ev = evidence_by_id.get(eid) %}{% if ev and ev.viewer_url %}<a class="evidence-link" data-evidence="{{ eid }}" href="{{ ev.viewer_url }}" target="_blank" rel="noopener">{{ eid }} · PDF p{{ ev.pdf_page }}</a>{% endif %}{% endfor %}</details>{% endfor %}
-    <details class="insight-action"><summary>筛查范围与限制</summary>{% for limit in green_claims.limitations %}<p class="muted">{{ limit }}</p>{% endfor %}</details>
+    <details class="insight-action"><summary>筛查范围与限制</summary><p class="muted">已扫描本次解析得到的正文证据片段 {{ green_claims.coverage.scanned_sources }}/{{ green_claims.coverage.text_sources }} 条；这不代表完整报告均已覆盖。</p>{% for limit in green_claims.limitations %}<p class="muted">{{ limit }}</p>{% endfor %}</details>
     <small>随当前任务版本生成 · revision {{ green_claims.revision }} · {{ green_claims.version }}</small>
   </section>
   <section id="questions" role="tabpanel" aria-labelledby="questions-tab">

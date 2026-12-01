@@ -37,3 +37,9 @@ test('only queued/running continue polling; paused is not completed',()=>{
 });
 
 test('limited completion stops polling without claiming facts confirmed',()=>{assert.equal(runStatus('completed_with_limitations').active,false);assert.match(runStatus('completed_with_limitations').label,/使用限制/);});
+
+test('cancellation stays active until the server settles the run',()=>{
+  assert.deepEqual(runStatus('running',true),{label:'正在停止',active:true});
+  assert.deepEqual(runStatus('cancelled',true),{label:'已取消',active:false});
+  assert.equal(runStatus('completed',true).label,'本轮运行结束');
+});
