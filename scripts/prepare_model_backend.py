@@ -67,7 +67,29 @@ def service_text(command, working_directory, log, path):
         '\n[Install]\nWantedBy=default.target\n')
 
 
-def install_node(release, run):
+def checked_copy(source, destination, digest):
+    if not re.fullmatch(r'[a-f0-9]{64}',digest or ''):
+        raise ValueError('A SHA256 checksum is required for a supplied binary/archive')
+    if source.is_symlink() or not source.is_file():
+        raise ValueError('Supplied artifact must be a regular file')
+    shutil.copyfile(source,destination)
+    if hashlib.sha256(destination.read_bytes()).hexdigest() != digest:
+        destination.unlink()
+        raise ValueError('Supplied artifact checksum mismatch')
+
+
+def install_node(release, run, archive_source=None, archive_digest=None):
+    if archive_source:
+        filename = archive_source.name
+        if not re.fullmatch(r'node-v22\.[0-9]+\.[0-9]+-linux-x64\.tar\.xz',filename):
+            raise ValueError('Expected an official Node22 Linux x64 archive filename')
+        archive = release/filename
+        checked_copy(archive_source,archive,archive_digest)
+        target = release/'node'
+        target.mkdir(mode=0o700)
+        with tarfile.open(archive) as source:
+            source.extractall(target,filter='data')
+        return str(target/filename.removesuffix('.tar.xz')/'bin')
     node = shutil.which('node')
     if node:
         try:
@@ -92,7 +114,12 @@ def install_node(release, run):
     return str(target/filename.removesuffix('.tar.xz')/'bin')
 
 
-def install_cloudflared(release):
+def install_cloudflared(release, binary_source=None, binary_digest=None):
+    if binary_source:
+        binary = release/'cloudflared'
+        checked_copy(binary_source,binary,binary_digest)
+        binary.chmod(0o700)
+        return binary
     metadata = release/'cloudflared-release.json'
     download('https://api.github.com/repos/cloudflare/cloudflared/releases/latest', metadata, 2_000_000)
     asset = next(a for a in json.loads(metadata.read_text())['assets'] if a['name'] == 'cloudflared-linux-amd64')
@@ -125,6 +152,20 @@ def task_owners(database):
     if active:
         raise ValueError('Existing agent run claims found; reconcile before sharing this database')
     return owners
+
+
+def checkout_source(source, reference, bundle, run):
+    if bundle:
+        if bundle.is_symlink() or not bundle.is_file():
+            raise ValueError('Source bundle must be an existing regular file')
+        run(['git','clone','--no-checkout',bundle.absolute(),source])
+    else:
+        run(['git','clone','--filter=blob:none','--no-checkout','--branch','codex',REPOSITORY,source])
+    run(['git','-C',source,'checkout','--detach',reference])
+    actual = subprocess.check_output(['git','-C',str(source),'rev-parse','HEAD'],text=True).strip()
+    if actual != reference:
+        raise ValueError('Source revision mismatch')
+    return actual
 
 
 def prepare(args):
@@ -169,11 +210,7 @@ def prepare(args):
         return ''
     print('Preparing separate model release: ' + str(release),flush=True)
     source = release/'source'
-    run(['git','clone','--filter=blob:none','--no-checkout','--branch','codex',REPOSITORY,source])
-    run(['git','-C',source,'checkout','--detach',args.source_ref])
-    actual = subprocess.check_output(['git','-C',str(source),'rev-parse','HEAD'],text=True).strip()
-    if actual != args.source_ref:
-        raise ValueError('Source revision mismatch')
+    actual = checkout_source(source,args.source_ref,args.source_bundle,run)
     spec = importlib.util.spec_from_file_location('bootstrap',source/'scripts/prepare_user_backend.py')
     bootstrap = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(bootstrap)
@@ -182,7 +219,7 @@ def prepare(args):
     print('Installing Python/SDK/plugin dependencies; log: ' + str(log),flush=True)
     run([args.uv,'--no-config','venv','--python',sys.executable,release/'venv'])
     run([args.uv,'--no-config','pip','install','--python',python,str(source)+'[harness]'])
-    node_bin = install_node(release,run)
+    node_bin = install_node(release,run,args.node_archive,args.node_sha256)
     env['PATH'] = node_bin + os.pathsep + env.get('PATH','/usr/bin:/bin')
     npm = shutil.which('npm',path=env['PATH'])
     run([npm,'ci','--ignore-scripts'],cwd=source/'harness-plugin')
@@ -192,7 +229,7 @@ def prepare(args):
     sdk_home, workspace = release/'sdk-home', release/'workspace'
     run([python,source/'scripts/prepare_harness.py','--home',sdk_home,'--workspace',workspace])
     run([python,source/'scripts/probe_harness_runtime.py','--home',sdk_home,'--workspace',workspace,'--patch',sdk_home/'esg-tools.patch.yml'])
-    tunnel_binary = install_cloudflared(release) if args.public else None
+    tunnel_binary = install_cloudflared(release,args.cloudflared_binary,args.cloudflared_sha256) if args.public else None
     if not re.fullmatch(r'[A-Za-z0-9_.+-]{1,128}',args.username):
         raise ValueError('Invalid login username')
     key = getpass.getpass('DeepSeek API Key (hidden; never sent to chat): ').strip()
@@ -257,6 +294,11 @@ def prepare(args):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--source-ref',required=True)
+    parser.add_argument('--source-bundle',type=Path,help='Use a transferred full Git bundle without contacting GitHub')
+    parser.add_argument('--node-archive',type=Path,help='Transferred official Node22 Linux x64 tar.xz')
+    parser.add_argument('--node-sha256',help='Official SHA256 for the supplied Node archive')
+    parser.add_argument('--cloudflared-binary',type=Path,help='Transferred official cloudflared Linux amd64 binary')
+    parser.add_argument('--cloudflared-sha256',help='Official SHA256 for the supplied cloudflared binary')
     parser.add_argument('--root',type=Path,default=Path.home()/'.local/share/nk-esg-agent/model-deploy')
     parser.add_argument('--database',type=Path,default=Path.home()/'.local/share/nk-esg-agent/test-deploy/data/business.sqlite3')
     parser.add_argument('--uv',type=Path,default=Path.home()/'.local/bin/uv')

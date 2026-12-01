@@ -94,3 +94,30 @@ Cloudflare Quick Tunnel 不需要域名，但属于临时测试入口，重启�
 - 真实SDK/运行时0.2.2rc2：使用隔离profile加载当前插件，初始化成功，工作目录校验通过，未调用模型。
 - 原生SDK经本地模拟供应商：请求被预算网关截获、流式响应完成、预留归零；真实模型调用0。该模拟探针使用独立测试账本，不是用户5元生产账本。
 - 目标Ubuntu安装、Node官方包下载、用户systemd启动、linger、Cloudflare登录及真实PDF模型分析仍待实机执行。当前代理不能直接SSH到10.10.14.217，不能替代用户运行上述服务器步骤。
+
+## GitHub连接超时后的本机中转（2026-12-01）
+
+实机反馈：服务器Git克隆连接github.com:443，约131秒后超时；不是密钥、应用或权限报错。该失败发生在新服务配置前，旧服务及已有业务数据保留。
+
+安装器新增 `--source-bundle`，从传入的完整Git bundle克隆并核对指定完整提交，不访问项目远端。`--node-archive/--node-sha256` 与 `--cloudflared-binary/--cloudflared-sha256` 支持传入官方Linux安装文件，校验通过后只复制到独立release。校验失败保留输入文件、删除失败副本并停止，不执行二进制。
+
+本机准备的中转目录为 `data/model-deploy-transfer`，包含：已提交源码的完整bundle、当前安装器、`run_model_transfer.py`、manifest.json、官方Node22 Linux x64压缩包和cloudflared Linux amd64二进制。Node以官网SHASUMS256校验，cloudflared以官方GitHub release的digest校验。bundle只携带已提交对象，不包含工作区密钥、数据库或日志。中转目录不提交到Git。
+
+在Mac执行：
+
+```sh
+scp -r "/Users/ankun/NKU/大一/金融智能体/data/e02-fix-review/data/model-deploy-transfer" \
+  yinzhixue@10.10.14.217:nk-esg-model-transfer
+```
+
+第一次传输后，在服务器执行：
+
+```sh
+"$HOME/.venvs/nk-esg-agent/bin/python" "$HOME/nk-esg-model-transfer/run_model_transfer.py" --public
+```
+
+启动器先校验四份输入的SHA256，再用manifest记录的固定源码提交启动安装器。此方式避免服务器Git克隆与上述两个二进制下载，不是完整离线依赖包；PyPI、npm、SDK profile依赖安装和Cloudflare连通性仍需在目标服务器验证。如果同名接收目录已经存在，应先核对目录结构，避免scp在原目录内再嵌套一层。
+
+无需删除前次 `release-j3x8qfxt`，也不要删除预算账本或业务目录。前次尚未生成runtime.json时，安装器可以正常创建新release；配置一旦生成，不允许再次安装绕过已有配置或预算。
+
+补充验证：全量657 passed、30个子测试通过，新增5项验证本地bundle精确检出与未提交文件排除、传入Node/cloudflared的无网络复制、摘要不符停止及中转清单校验。目标服务器重试仍待执行，模型调用仍未发生。
