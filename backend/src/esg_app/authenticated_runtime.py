@@ -17,7 +17,7 @@ import re
 import stat
 import threading
 import time
-from urllib.parse import urlencode, urlsplit
+from urllib.parse import urlsplit
 
 from fastapi.responses import JSONResponse
 from .config import Settings
@@ -27,7 +27,7 @@ from .parse_repository import bound_reports
 from .public_gate import owned
 from .run_jobs import RunStatus
 
-CAP_MICRO = 5_000_000
+AUTHORIZED_CAPS_MICRO = (5_000_000, 10_000_000)
 
 
 def read_private_config(path):
@@ -36,8 +36,8 @@ def read_private_config(path):
     if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or stat.S_IMODE(info.st_mode) & 0o077:
         raise ValueError('Runtime config must be an owned regular file with mode 600')
     config = json.loads(path.read_text())
-    if config.get('cap_micro') != CAP_MICRO:
-        raise ValueError('This runtime is authorized for a total cap of 5 CNY')
+    if type(config.get('cap_micro')) is not int or config['cap_micro'] not in AUTHORIZED_CAPS_MICRO:
+        raise ValueError('Runtime requires an explicit authorized total cap of 5 or 10 CNY')
     if not re.fullmatch(r'[A-Za-z0-9@_.+-]{1,128}', config.get('actor', '')):
         raise ValueError('Invalid actor')
     if not re.fullmatch(r'[A-Za-z0-9_.+-]{1,128}', config.get('username', '')):
@@ -97,7 +97,7 @@ def install_auth(app, config):
         async def respond():
             path = request.url.path
             if path == '/health':
-                return JSONResponse({'status':'ok', 'authenticated_runtime':True, 'model_cap_cny':5})
+                return JSONResponse({'status':'ok', 'authenticated_runtime':True, 'model_cap_cny':config['cap_micro'] / 1_000_000})
             if path == '/agent/tool':
                 # Internal SDK is confined to a direct loopback origin + task token.
                 # Tunnel/proxy requests never gain this exception, even with a token.
@@ -160,11 +160,6 @@ def install_auth(app, config):
                     return failure(400, 'DUPLICATE_TASK')
                 if ids and not own_task(ids[0]):
                     return failure(404, 'NOT_FOUND')
-                if not ids:
-                    with app.state.tasks.transaction() as db:
-                        tid = next((tid for tid, raw in db.execute('SELECT task_id,results FROM tasks') if owned(json.loads(raw), actor)), None)
-                    if tid:
-                        request.scope['query_string'] = urlencode({'task_id':tid}).encode()
             match = re.match(r'^/tasks/([^/]+)', path)
             if match and not own_task(match[1]):
                 return failure(404, 'NOT_FOUND')
@@ -199,8 +194,11 @@ def install_auth(app, config):
 def create_runtime(config):
     # API key remains in this host process; the existing budget gateway gives the
     # SDK a separate temporary credential. Never include config in page context.
+    cap_micro = config['cap_micro']
+    if type(cap_micro) is not int or cap_micro not in AUTHORIZED_CAPS_MICRO:
+        raise ValueError('Invalid authorized total cap')
     os.environ.update(DEEPSEEK_API_KEY=config['api_key'], ESG_BUDGET_PATH=config['budget'],
-                      ESG_BUDGET_CAP_MICRO=str(CAP_MICRO), ESG_BUDGET_CHECKPOINT_MICRO=str(CAP_MICRO))
+                      ESG_BUDGET_CAP_MICRO=str(cap_micro), ESG_BUDGET_CHECKPOINT_MICRO=str(cap_micro))
     settings = Settings(database_path=config['database'], harness_enabled=True,
         dsh_home=config['sdk_home'], workspace=config['workspace'], harness_patch=config['patch'],
         model='deepseek-flash', extraction_model='deepseek-flash',
@@ -208,7 +206,7 @@ def create_runtime(config):
     from .harness_runner import build_sdk_kwargs
     build_sdk_kwargs(settings)
     app = create_app(settings)
-    budget = ModelBudget(config['budget'], cap_micro=CAP_MICRO, checkpoint_micro=CAP_MICRO)
+    budget = ModelBudget(config['budget'], cap_micro=cap_micro, checkpoint_micro=cap_micro)
     # Caller holds the exclusive process lock. Lost workers cannot be resumed or
     # charged again automatically; retain reservations and require reconciliation.
     with app.state.tasks.transaction() as db:

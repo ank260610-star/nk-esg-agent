@@ -220,3 +220,16 @@ def test_compound_unit_alias_survives_adapter_candidate_validation(monkeypatch, 
     assert result[0]["raw_value"] == result[0]["value"] == value
     assert result[0]["evidence_ids"] == ["ev1"]
     assert result.issues == []
+
+
+def test_reported_metric_tonne_co2e_is_not_downgraded_to_unknown(monkeypatch):
+    monkeypatch.setenv('DEEPSEEK_API_KEY', 'offline-key')
+    ev = Evidence('ev1', 'r1', 55, None, 'text',
+                  '指标名称 单位 2024\n温室气体排放量（范围一+范围二） 公吨二氧化碳当量 2,138,909.92')
+    item = candidate(report_id='r1', metric_id='E01', metric_year=2024, evidence_ids=['ev1'],
+                     value='2138909.92', raw_value='2,138,909.92',
+                     raw_unit='公吨二氧化碳当量', canonical_unit='tCO2e')
+    model = DeepSeekExtractor(lambda _: [ev], 'deepseek-flash', transport=lambda *_: response([item]))
+    result = model({'task_id': 't', 'metric_ids': ['E01'], 'years': [2024], 'allowed_evidence_ids': ['ev1']})
+    assert result[0]['status'] == 'extracted'
+    assert result[0]['value'] == '2138909.92'

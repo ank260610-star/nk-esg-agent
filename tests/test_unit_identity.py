@@ -140,3 +140,23 @@ def test_tonne_alias_rejects_ratio_unit_or_unit_letters_in_words(text):
     candidate = dict(raw_value='1234.50', value='1234.50', raw_unit='t' if 'total' in text else '吨',
                      canonical_unit='t', evidence_ids=['synthetic'])
     assert not grounded(candidate, {'synthetic': {'text': text}})
+
+
+def test_reported_metric_tonne_co2e_is_equivalent_and_cited():
+    # Reproduction from the supplied report table, with synthetic evidence identity.
+    c = dict(metric_id='E01', raw_value='2,138,909.92', value='2138909.92',
+             raw_unit='公吨二氧化碳当量', canonical_unit='tCO2e', evidence_ids=['e'])
+    ev = {'e': {'text': '指标名称 单位 2024\n温室气体排放量（范围一+范围二） 公吨二氧化碳当量 2,138,909.92'}}
+    assert unit_identity(c['raw_unit']) == unit_identity(c['canonical_unit'])
+    assert grounded(c, ev)
+    c.update(raw_unit='公吨二氧化碳当量/人', canonical_unit='tCO2e/人')
+    assert grounded(c, {'e': {'text': '人均排放 公吨二氧化碳当量/人 2,138,909.92'}})
+    c['canonical_unit'] = 'tCO2e/万元营收'
+    assert not grounded(c, {'e': {'text': '人均排放 公吨二氧化碳当量/人 2,138,909.92'}})
+
+
+@pytest.mark.parametrize('raw', ['万公吨二氧化碳当量', '千公吨二氧化碳当量', '英吨二氧化碳当量', '美吨二氧化碳当量'])
+def test_metric_tonne_co2_alias_does_not_hide_scale_or_other_tonnes(raw):
+    assert unit_identity(raw) != unit_identity('tCO2e')
+    c = dict(raw_value='123', value='123', raw_unit='公吨二氧化碳当量', canonical_unit='tCO2e', evidence_ids=['e'])
+    assert not grounded(c, {'e': {'text': '排放 123 '+raw}})

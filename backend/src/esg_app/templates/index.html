@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>澄境 · 环境披露业务工作台</title>
-<link rel="stylesheet" href="/static/business.css?v=optional-review-1"><link rel="stylesheet" href="/static/workspace.css?v=upload-dialog-1"><script type="module" src="/static/js/business.js?v=optional-review-1"></script>
+<link rel="stylesheet" href="/static/business.css?v=optional-review-1"><link rel="stylesheet" href="/static/workspace.css?v=upload-dialog-1"><script type="module" src="/static/js/business.js?v=sidebar-scroll-1"></script>
 <script type="module" src="/static/js/report-upload.js?v=dialog-1"></script>
 </head>
 <body>
@@ -76,6 +76,7 @@
   <section class="run-card" id="run-controls" aria-label="运行状态">
     <div><h3>智能体运行</h3><span class="status">{{ '正在停止' if busy and latest.cancel_requested else ('已暂停，可查看结果' if run_status == 'waiting_review' else (run_status|status_label if run_status else '尚未运行')) }}</span></div>
     {% if run_status == 'waiting_review' %}<p class="warn">分析已暂停，已有结果可直接查看或导出；需要完善结论时再展开可选复核。未确认内容仍作为初步结果，不代表完整验收。</p>
+    {% elif run_status == 'waiting_budget' %}<p class="warn">{{ latest.answer or '费用保护已暂停，请核对剩余额度与请求用量。' }}</p><p class="muted">暂停不等于已花完额度：下一次请求的预留不能超过剩余额度，费用未核清时也会暂停。已保存结果保留；处理后选择“继续原会话”，不要重复启动整份分析。</p>
     {% elif run_status == 'completed_with_limitations' %}<p class="warn">核查流程已完成，仍存在未证实事项和使用限制。未知值与缺失标记保留，不能当作数据已全部确认或Task 7已验收。</p>
     {% elif run_status == 'completed' %}<p>本轮运行结束，请核对结果和版本；不等于Task 7项目验收通过。</p>
     {% elif busy %}<p data-run-note>{{ "已收到取消请求，正在停止运行；停止完成前不会启动新运行。" if latest.cancel_requested else "任务正在执行。模型思考或等待期间，已保存步骤可能暂不变化。" }}</p>
@@ -90,7 +91,7 @@
       <small>{{ run_progress.note }}</small>
     </div>{% endif %}
     <div class="run-actions">
-      <form data-operation="run" data-draft="start" action="/tasks/{{ task.task_id|urlencode }}/agent-runs" method="post"><input type="hidden" name="mode" value="full_evaluation"><input type="hidden" name="expected_revision" value="{{ task.revision }}"><button type="submit" {% if busy or not runner_available %}disabled{% endif %}>启动分析</button></form>
+      <form data-operation="run" data-draft="start" action="/tasks/{{ task.task_id|urlencode }}/agent-runs" method="post"><input type="hidden" name="mode" value="full_evaluation"><input type="hidden" name="expected_revision" value="{{ task.revision }}"><button type="submit" {% if busy or not runner_available or run_status == 'waiting_budget' %}disabled{% endif %}>启动分析</button></form>
       <form data-operation="run" data-draft="resume" action="/tasks/{{ task.task_id|urlencode }}/agent-runs" method="post"><input type="hidden" name="mode" value="resume"><input type="hidden" name="expected_revision" value="{{ task.revision }}"><button type="submit" {% if busy or not runner_available or run_status not in ['waiting_review','waiting_budget'] %}disabled{% endif %}>继续原会话</button></form>
       {% if busy %}<button type="button" data-run-cancel data-run-id="{{ latest.run_id }}" {% if latest.cancel_requested %}disabled{% endif %}>{{ '正在停止…' if latest.cancel_requested else '取消本轮运行' }}</button>{% endif %}
     </div><p class="muted">取消后保留已保存结果及费用记录；已发出的模型请求仍可能计费。断网或超时时先刷新查询，不代表已取消。</p>

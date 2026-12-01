@@ -4,6 +4,31 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import * as client from '../backend/src/esg_app/static/js/business-client.js';
 
+for(const narrow of [false,true])test(`sidebar reveals and focuses the actual panel (${narrow?'mobile':'desktop'})`,()=>{
+  const handlers={},fetches=[],names=['metrics','annual-comparison','research','claims','questions'];
+  const tabs=names.map(panel=>({dataset:{panel},setAttribute(k,v){this[k]=v;}}));
+  const panels=names.map(id=>({id,hidden:id!=='metrics',getAttribute:()=> 'tabpanel',hasAttribute:()=>false,
+    setAttribute(){},focus(options){this.focused=options.preventScroll;},scrollIntoView(options){this.scrolled=options.block;}}));
+  const buttons=names.map(navPanel=>({dataset:{navPanel},classList:{toggle(){}},setAttribute(){}}));
+  const content={},toggle={setAttribute(){}},workspace={dataset:{}},sidebar={dataset:{},querySelector:s=>s==='#sidebar-content'?content:toggle};
+  const root={dataset:{},contains:n=>panels.includes(n),querySelector:s=>s==='.workspace'?workspace:s==='.sidebar'?sidebar:null,
+    querySelectorAll:s=>s==='[role=tab]'?tabs:s==='[role=tabpanel]'?panels:s==='[data-nav-panel]'?buttons:[]};
+  const node=()=>({after(){},addEventListener(){},classList:{toggle(){}}});
+  const feedback=node(),dialog=node();
+  const document={getElementById:id=>id==='business-root'?root:id==='feedback'?feedback:panels.find(p=>p.id===id)||dialog,
+    createElement:node,addEventListener:(type,fn)=>{(handlers[type]??=[]).push(fn);}};
+  vm.runInNewContext(fs.readFileSync('backend/src/esg_app/static/js/business.js','utf8').replace(/^import .*?;\n/,''),
+    {...client,document,window:{addEventListener(){},matchMedia:q=>({matches:q.includes('700px')?narrow:true})},setTimeout,clearTimeout,fetch:()=>fetches.push(1)});
+  for(const button of buttons){
+    handlers.click[1]({target:{closest:s=>s==='[data-nav-panel]'?button:null}});
+    const selected=panels.find(p=>p.id===button.dataset.navPanel);
+    assert.equal(selected.hidden,false);assert.equal(selected.focused,true);assert.equal(selected.scrolled,'start');
+    assert.ok(panels.filter(p=>p!==selected).every(p=>p.hidden));
+  }
+  if(narrow)assert.equal(content.hidden,true);
+  assert.equal(fetches.length,0);
+});
+
 for(const panel of ['metrics','questions',''])test(`next action reveals ${panel||'check'} target without submitting`,()=>{
   const handlers={},fetches=[];
   const group={tagName:'DETAILS',open:false,parentElement:null};

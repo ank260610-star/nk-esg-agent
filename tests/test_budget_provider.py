@@ -29,7 +29,7 @@ def test_timeout_holds_reservation(tmp_path):
     b=ModelBudget(tmp_path/'cost.sqlite3',cap_micro=10000000)
     def fail(*args):raise TimeoutError()
     with pytest.raises(BudgetBlocked):completion(payload(),'fake',1,'sdk',budget=b,transport=fail)
-    assert b.snapshot()['reserved_micro']==2_000_800
+    assert 0 < b.snapshot()['reserved_micro'] < 200_000
     with pytest.raises(BudgetBlocked):
         ModelBudget(b.path,cap_micro=10000000).reserve('extractor',1)
 
@@ -55,7 +55,7 @@ def test_unknown_usage_pauses_both_roles_across_restart(tmp_path,body,ctype,prot
     with pytest.raises((BudgetBlocked,ValueError)):
         completion(payload(),'fake',1,'sdk',budget=b,transport=provider,protocol=protocol)
     snapshot=b.snapshot()
-    assert snapshot['reserved_micro']==2_000_800
+    assert 0 < snapshot['reserved_micro'] < 200_000
     assert snapshot['charged_micro']==0
     restored=ModelBudget(b.path,cap_micro=10000000)
     with pytest.raises(BudgetBlocked):
@@ -157,7 +157,7 @@ def test_incomplete_or_error_stream_holds_budget(tmp_path, protocol, body):
         completion(payload(True), 'fake', 1, 'sdk', budget=b,
                    transport=lambda *args: (body, 'text/event-stream'), protocol=protocol)
     assert b.snapshot()['charged_micro'] == 0
-    assert b.snapshot()['reserved_micro'] == 2_000_800
+    assert 0 < b.snapshot()['reserved_micro'] < 200_000
     for role in ('sdk', 'extractor'):
         with pytest.raises(BudgetBlocked):
             ModelBudget(b.path, cap_micro=10_000_000).reserve(role, 1)
@@ -195,7 +195,7 @@ def test_gateway_pause_reaches_host_without_sdk_retry(tmp_path, monkeypatch, fai
     with app.state.tasks.transaction() as db:
         assert db.execute('SELECT COUNT(*) FROM agent_run_claims').fetchone()[0] == 0
     b = ModelBudget(tmp_path / 'cost.sqlite3', cap_micro=10_000_000)
-    assert b.snapshot()['reserved_micro'] == 2_000_800
+    assert 0 < b.snapshot()['reserved_micro'] < 200_000
     assert b.snapshot()['charged_micro'] == 0
     with pytest.raises(BudgetBlocked):
         b.reserve('extractor', 1)

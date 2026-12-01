@@ -231,7 +231,12 @@ document.addEventListener('click',async event=>{
     initTabs(navigation.dataset.navPanel);
     if(window.matchMedia?.('(max-width:700px)').matches){
       sidebarCollapsed=true;syncSidebar();
-      root().querySelector('.analysis')?.scrollIntoView({block:'start',behavior:window.matchMedia?.('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
+    }
+    const panel=document.getElementById(navigation.dataset.navPanel);
+    if(panel&&root().contains(panel)&&panel.getAttribute('role')==='tabpanel'){
+      if(!panel.hasAttribute('tabindex'))panel.setAttribute('tabindex','-1');
+      panel.focus({preventScroll:true});
+      panel.scrollIntoView({block:'start',behavior:window.matchMedia?.('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
     }
     return;
   }

@@ -14,7 +14,7 @@ from decimal import Decimal, InvalidOperation
 from uuid import UUID, uuid4
 
 from .metrics import _unit_ok
-from .model_extractor import unit_identity, UNIT_ALIASES, normalized
+from .model_extractor import unit_identity, UNIT_ALIASES, normalized, energy_total_grounded
 from .parse_repository import bound_reports, read_business, save_business
 from .parse_service import ParseError
 from .review import METRIC_TO_CHECKS
@@ -88,6 +88,10 @@ def _evidence_supports(evidence, record: dict) -> bool:
         marker = str(record.get("raw_value") or "").strip()
         return marker in MARKERS and bool(re.search(r"(?<!\S)" + re.escape(marker) + r"(?!\S)", raw_text))
     if record.get("status") == "extracted":
+        if record.get('metric_id') == 'E04' and not energy_total_grounded(
+                {**record, 'evidence_ids': [evidence.evidence_id]},
+                {evidence.evidence_id: evidence.to_dict()}):
+            return False
         raw, value = record.get('raw_value'), record.get('value')
         raw_unit, canonical = record.get('raw_unit'), record.get('canonical_unit')
         if not all(isinstance(x, str) and x.strip() for x in [raw, value, raw_unit, canonical]):

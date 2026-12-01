@@ -12,7 +12,6 @@ from .model_budget import ModelBudget, BudgetBlocked
 
 # Official CNY peak/cache-miss rates, checked 2026-11-28. Never assume cache discounts.
 FLASH_MODELS = {'deepseek-flash','deepseek-v4-flash','deepseek-v4-flash-vision-exp'}
-INPUT_BOUND = 1_000_000
 MAX_REQUEST_BYTES = 2_000_000
 INPUT_FRAMING_ALLOWANCE = 65_536
 MAX_OUTPUT = 49_152
@@ -113,8 +112,9 @@ def completion(payload,key,timeout,role, *, budget=None, transport=upstream, pro
                 raise BudgetBlocked('Multimodal tool result unsupported')
     payload_bytes = len(json.dumps(payload,ensure_ascii=False).encode())
     if payload_bytes>MAX_REQUEST_BYTES:raise BudgetBlocked('Payload exceeds audited prompt limit')
-    # Byte-level text fallback bounds input tokens; reserve framing headroom as well.
-    input_bound = max(INPUT_BOUND, payload_bytes + INPUT_FRAMING_ALLOWANCE)
+    # Text-only UTF-8 bytes conservatively bound tokens, including tools/system text.
+    # Retain protocol framing headroom; model context capacity is not actual input.
+    input_bound = payload_bytes + INPUT_FRAMING_ALLOWANCE
     budget=budget or configured_budget()
     rid=budget.reserve(role,input_bound*2+output*8)
     # Unknown billing retains the reservation and blocks both roles until reconciliation.
@@ -168,15 +168,16 @@ def sdk_gateway(key, *, transport=upstream, cancel_check=None):
                 self.send_response(200);self.send_header('Content-Type',ctype);self.send_header('Content-Length',str(len(body)));self.end_headers();self.wfile.write(body)
             except Exception as exc:
                 if isinstance(exc,BudgetBlocked):
-                    self.server.budget_blocked = True
+                    if self.server.budget_blocked is None:
+                        self.server.budget_blocked = exc
                 body=json.dumps({'error':{'message':'Budget/provider request rejected; inspect shared ledger before retry','type':'budget_guard'}}).encode()
                 self.send_response(429);self.send_header('Content-Type','application/json');self.send_header('Content-Length',str(len(body)));self.end_headers();self.wfile.write(body)
     server=ThreadingHTTPServer(('127.0.0.1',0),Handler)
     server.daemon_threads=True
-    server.budget_blocked=False
+    server.budget_blocked=None
     thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start()
     try:yield f'http://127.0.0.1:{server.server_port}',token
     finally:
         server.shutdown();server.server_close();thread.join(2)
-        if server.budget_blocked:
-            raise BudgetBlocked('Shared request budget blocked this SDK turn')
+        if server.budget_blocked is not None:
+            raise server.budget_blocked
