@@ -100,8 +100,12 @@ def test_private_config_and_budget_are_explicit(tmp_path):
     config = configuration(tmp_path)
     config['cap_micro'] = 10_000_000
     path.write_text(json.dumps(config))
-    with pytest.raises(ValueError,match='5 CNY'):
-        read_private_config(path)
+    assert read_private_config(path)['cap_micro'] == 10_000_000
+    for invalid in [0, True, 10_000_001, '10000000']:
+        config['cap_micro'] = invalid
+        path.write_text(json.dumps(config))
+        with pytest.raises(ValueError, match='5 or 10 CNY'):
+            read_private_config(path)
 
 
 def test_interrupted_run_pauses_ledger_without_retry_or_refund(tmp_path,monkeypatch):
@@ -257,3 +261,16 @@ def test_interrupted_recovery_rolls_back_token_revocation_when_state_save_fails(
         app.state.runs.recover_interrupted(run.run_id)
     assert app.state.tasks.task_for_agent_token('synthetic-token') == 't'
     assert app.state.runs.get(run.run_id).status is RunStatus.RUNNING
+
+
+def test_authorized_ten_cny_runtime_uses_same_cap_and_checkpoint(tmp_path, monkeypatch):
+    import os
+    from esg_app.authenticated_runtime import create_runtime
+    monkeypatch.setattr('esg_app.harness_runner.build_sdk_kwargs', lambda settings: {})
+    for key in ('DEEPSEEK_API_KEY', 'ESG_BUDGET_PATH', 'ESG_BUDGET_CAP_MICRO', 'ESG_BUDGET_CHECKPOINT_MICRO'):
+        monkeypatch.setenv(key, '')
+    config = configuration(tmp_path)
+    config['cap_micro'] = 10_000_000
+    create_runtime(config)
+    assert os.environ['ESG_BUDGET_CAP_MICRO'] == '10000000'
+    assert os.environ['ESG_BUDGET_CHECKPOINT_MICRO'] == '10000000'
