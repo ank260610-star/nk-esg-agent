@@ -15,7 +15,7 @@ from .retrieval import EvidenceStore, METRIC_ALIASES, search_evidence
 from .schemas import make_issue
 
 PROMPT_VERSION = "metric-extraction-v0.2.2-energy-total-json-object"
-EXTRACTOR_VERSION = "deepseek-http-evidence-v2-energy-total"
+EXTRACTOR_VERSION = "deepseek-http-evidence-v3-metric-tonne-co2"
 
 
 class ModelOutputError(ValueError):
@@ -218,7 +218,7 @@ def normalized(text):
 
 UNIT_ALIASES = (
     {"t", "吨"},
-    {"tco2e", "吨二氧化碳当量"},
+    {"tco2e", "吨二氧化碳当量", "公吨二氧化碳当量"},
     {"mwh", "兆瓦时"},
     {"kwh", "千瓦时"},
     {"m3", "立方米"},
