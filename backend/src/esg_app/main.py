@@ -502,8 +502,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         from .review_dispositions import can_review
         from .public_gate import owned
         visible = owned if settings.public_mode else can_review
+        history = []
         if not task_id:
-            task_id = next((tid for tid, view in store._tasks.items() if visible(view.results, actor)), None)
+            for tid, view in reversed(list(store._tasks.items())):
+                if not visible(view.results, actor):
+                    continue
+                metadata = view.results or {}
+                reports = [r for r in metadata.get('reports', [])
+                           if isinstance(r, dict) and r.get('report_id') in bound_reports(metadata)]
+                history.append({'task_id': tid, 'revision': view.revision,
+                                'label': next((r.get('company_name') for r in reports if r.get('company_name')), tid),
+                                'years': metadata.get('task', {}).get('selected_years', [])})
         rec = store.get(task_id) if task_id else None
         if task_id and (rec is None or not can_review(rec.results, actor)):
             return HTMLResponse("<h1>404 · 任务不存在</h1>", status_code=404)
@@ -602,6 +611,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         except ValueError:
             return HTMLResponse("<h1>400 · 请选择当前企业下有权访问的报告任务，每次最多20个。</h1>", status_code=400)
         response = templates.TemplateResponse(request, "index.html", {
+            "history": history,
             "annual": annual,
             "initial_panel": "annual-comparison" if request.query_params.get("panel") == "annual-comparison" else "metrics",
             "green_claims": green_claims,

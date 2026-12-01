@@ -7,12 +7,14 @@
 <script type="module" src="/static/js/report-upload.js?v=dialog-1"></script>
 </head>
 <body>
-<a class="skip" href="#metrics">跳到指标与证据</a>
+<a class="skip" href="{{ '#metrics' if task else '#upload-home' }}">{{ '跳到指标与证据' if task else '跳到上传入口' }}</a>
 <header class="topbar"><a class="brand" href="/">◉ 澄境 <small>CLEAR ESG</small></a><span>环境披露分析工作台</span><span class="badge">{{ "离线测试夹具 · 非真实分析" if is_fixture else "真实业务数据 · 本地原型" }}</span></header>
 <div id="feedback" role="status" aria-live="polite" hidden></div>
 <div id="business-root" data-initial-panel="{{ initial_panel }}" data-comparison-selected="{{ 'true' if annual.selection_explicit else 'false' }}" data-comparison-tasks='{{ annual.selected_ids|default([])|tojson }}' data-task-id="{{ task.task_id if task else '' }}" data-revision="{{ task.revision if task else '' }}">
 {% if not task %}
-<main class="empty panel"><h1>报告导入与任务</h1><p>当前没有任务可供查看。上传企业 PDF 并选择指标年度，创建属于当前用户的分析任务。</p><a class="upload-entry" href="/reports/new" data-upload-open aria-haspopup="dialog" aria-controls="upload-dialog">上传 PDF，创建任务</a><p>资料不足时保留未知项，展示证据覆盖率、参考分及区间，不强行生成最终分。</p></main>
+<main class="empty panel" id="upload-home"><h1>上传报告，开始分析</h1><p>上传企业 PDF 并选择指标年度，创建属于当前用户的分析任务。</p><a class="upload-entry" href="/reports/new" data-upload-open aria-haspopup="dialog" aria-controls="upload-dialog">上传 PDF，创建任务</a><p class="muted">{% if history %}历史报告已保留，可按需从下方打开。{% else %}当前没有任务，先上传一份报告。{% endif %}</p>
+{% if history %}<details class="task-history"><summary>历史任务（{{ history|length }}）</summary><ul>{% for item in history %}<li><a href="/?task_id={{ item.task_id|urlencode }}">{{ item.label }} · {{ item.years|join(' / ') }} · 版本 {{ item.revision }}</a></li>{% endfor %}</ul></details>{% endif %}
+<p class="muted">资料不足时保留未知项，展示证据覆盖率、参考分及区间，不强行生成最终分。</p></main>
 {% else %}
 {% set latest = runs[0] if runs else none %}
 {% set run_status = latest.status.value if latest else '' %}

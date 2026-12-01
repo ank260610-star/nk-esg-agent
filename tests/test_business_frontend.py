@@ -106,7 +106,7 @@ def test_zero_empty_null_and_precision_remain_distinct():
     client = build_client()
     for c in client.app.state.checks["task_web"]:
         c.update(status="not_met", reason="已人工核对不满足")
-    html = client.get("/").text
+    html = client.get("/?task_id=task_web").text
     assert "最终分" in html
     assert "参考分</dt><dd>0.00</dd>" in html
 
@@ -139,7 +139,7 @@ def test_evidence_uses_bound_report_not_untrusted_viewer_url():
             viewer_url="https://evil.example/",
         )
     )
-    html = client.get("/").text
+    html = client.get("/?task_id=task_web").text
     assert "https://evil.example/" not in html
     assert "&lt;img" in html and "<img src=x" not in html
 
@@ -155,7 +155,7 @@ def test_review_conflict_preserves_server_state_and_refreshes_versions():
     }
     assert client.post("/tasks/task_web/review", json=body).json()["revision"] == 8
     assert client.post("/tasks/task_web/review", json=body).status_code == 409
-    html = client.get("/").text
+    html = client.get("/?task_id=task_web").text
     assert 'data-revision="8"' in html
     assert 'name="expected_revision" value="7"' not in html
     assert "指标确认接口尚未提供" not in html
@@ -193,7 +193,7 @@ def test_status_and_answers_are_persisted_not_simulated():
     runs = client.app.state.runs
     run = runs.start("task_web", "private-session-not-for-browser")
     runs.fail(run.run_id, "<script>not executable</script>")
-    html = client.get("/").text
+    html = client.get("/?task_id=task_web").text
     assert "运行失败" in html
     assert "&lt;script&gt;not executable" in html
     assert "private-session-not-for-browser" not in html
@@ -216,7 +216,7 @@ def test_final_zero_is_rendered_as_zero(monkeypatch):
             label="final_score",
         ),
     )
-    html = client.get("/").text
+    html = client.get("/?task_id=task_web").text
     assert "最终分</dt><dd>0.00</dd>" in html
     assert "证据覆盖率</dt><dd>100.00%</dd>" in html
 
