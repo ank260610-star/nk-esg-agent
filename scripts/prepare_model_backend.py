@@ -57,13 +57,22 @@ def systemd_quote(value):
     return '"' + str(value).replace('\\','\\\\').replace('"','\\"').replace('%','%%').replace('$','$$') + '"'
 
 
+def systemd_path(value):
+    # Path directives are parsed as a single literal path, not an ExecStart word.
+    value = str(value)
+    if (not Path(value).is_absolute() or value != value.strip()
+            or any(ord(c) < 32 or c in '\\"' for c in value)):
+        raise ValueError('Invalid literal systemd path')
+    return value.replace('%','%%')
+
+
 def service_text(command, working_directory, log, path):
     return MARKER + '\n[Unit]\nDescription=Private ESG runtime\nAfter=network-online.target\n\n[Service]\nType=simple\nUMask=0077\n' + (
         'ExecStart=' + ' '.join(map(systemd_quote, command)) + '\n'
-        'WorkingDirectory=' + systemd_quote(working_directory) + '\n'
+        'WorkingDirectory=' + systemd_path(working_directory) + '\n'
         'Environment=' + systemd_quote('PATH=' + path) + '\n'
         'Restart=on-failure\nRestartSec=10\nTimeoutStopSec=30\n'
-        'StandardOutput=append:' + str(log) + '\nStandardError=append:' + str(log) + '\n'
+        'StandardOutput=append:' + systemd_path(log) + '\nStandardError=append:' + systemd_path(log) + '\n'
         '\n[Install]\nWantedBy=default.target\n')
 
 

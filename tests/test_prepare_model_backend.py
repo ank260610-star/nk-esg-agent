@@ -156,3 +156,15 @@ def test_transfer_launcher_verifies_all_files_and_keeps_arguments_literal(tmp_pa
     (tmp_path/'manifest.json').write_text(json.dumps(manifest))
     with pytest.raises(ValueError,match='name'):
         launcher.installer_command(tmp_path)
+
+
+def test_path_directives_are_unquoted_absolute_paths():
+    text = installer.service_text(['/bin/python','-I'], '/home/user/release', '/home/user/10%/runtime.log', '/bin')
+    assert '\nWorkingDirectory=/home/user/release\n' in text
+    assert 'WorkingDirectory="' not in text
+    assert 'StandardOutput=append:/home/user/10%%/runtime.log' in text
+    assert 'StandardError=append:/home/user/10%%/runtime.log' in text
+    assert installer.systemd_path('/home/user/a$b') == '/home/user/a$b'
+    for invalid in ('relative','"/home/user/release"','/home/user/line\nExecStart=bad','/home/user/path\\unsafe'):
+        with pytest.raises(ValueError):
+            installer.systemd_path(invalid)

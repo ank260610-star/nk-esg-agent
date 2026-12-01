@@ -121,3 +121,22 @@ scp -r "/Users/ankun/NKU/大一/金融智能体/data/e02-fix-review/data/model-d
 无需删除前次 `release-j3x8qfxt`，也不要删除预算账本或业务目录。前次尚未生成runtime.json时，安装器可以正常创建新release；配置一旦生成，不允许再次安装绕过已有配置或预算。
 
 补充验证：全量657 passed、30个子测试通过，新增5项验证本地bundle精确检出与未提交文件排除、传入Node/cloudflared的无网络复制、摘要不符停止及中转清单校验。目标服务器重试仍待执行，模型调用仍未发生。
+
+## 用户服务路径语法修复（2026-12-01）
+
+目标服务器已完成依赖安装与真实SDK初始化（0.2.2rc2、工作目录校验通过、模型未调用），但用户服务报 `WorkingDirectory= path is not absolute`。日志中的路径两侧带双引号：生成器误把ExecStart的参数引用方式用于单路径指令，导致systemd将引号视为路径字符。不是服务器账号或模型密钥错误。
+
+生成器已将WorkingDirectory与日志路径改为无外层引号的绝对路径，单独转义systemd百分号说明符并拒绝控制符等歧义字符；ExecStart仍按参数引用。新增回归覆盖此边界。本机没有systemd，不能把字符串回归当作目标systemd验收。
+
+现有安装不重跑。先备份并修复两个已生成单元文件的WorkingDirectory行，再执行daemon-reload、启动模型服务并验证健康；之后才启动隧道。此修复不修改runtime.json、数据库、SDK profile或预算账本，不发起模型调用。
+
+```sh
+sed -i.before-workingdir-fix 's/^WorkingDirectory="\(.*\)"$/WorkingDirectory=\1/' \
+  "$HOME/.config/systemd/user/nk-esg-model.service" \
+  "$HOME/.config/systemd/user/nk-esg-tunnel.service"
+systemctl --user daemon-reload
+systemctl --user start nk-esg-model.service
+systemctl --user status nk-esg-model.service --no-pager -l
+```
+
+此处截图只证明修复前服务inactive，尚未取得修复后目标服务器成功启动的证据。先确认新服务健康，再恢复隧道启用及linger检查；原安装器在enable --now阶段停止，没有完成这些后续步骤。
