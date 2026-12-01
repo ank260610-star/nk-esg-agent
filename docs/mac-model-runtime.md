@@ -11,7 +11,7 @@
 - 私有运行根目录：`/Users/ankun/Library/Application Support/ESG-model-runtime`。
 - 业务库及原件/导出：根目录下`data/`；本次费用账本：`budget.sqlite3`。原任务历史账本保持原样。
 - 私有配置：`runtime.json`，权限600，包含密钥与密码校验值，不提交、不打印。账号和原密码未修改。
-- 代码release：`releases/285d4310f9d6/`，对应提交`285d4310f9d6`；部署身份见根目录`deployment.json`。
+- 代码release：`releases/c0d584bb2ee0/`，对应业务提交`c0d584bb2ee0`；部署身份见根目录`deployment.json`。
 - 模型服务：用户LaunchAgent `com.ankun.esg-model`，监听`127.0.0.1:8899`。ngrok服务`com.ankun.esg-ngrok`将原固定域名转发到8899。
 - 旧`esg-beta-app-1`和`esg-beta-gateway-1`已停止，`com.ankun.esg-services`旧Docker启动入口已停用；其他容器未改动。旧目录及切换前备份完整保留。
 
@@ -43,3 +43,11 @@ launchctl print gui/501/com.ankun.esg-ngrok
 本轮还发现E04提取采用了“间接能源（不可再生）”分项，不能据此认定完整能源总耗量。它保留为未人工确认的模型初步结果；此记录证明接入与持久化，不能证明所有指标口径正确。完整报告、多行业准确性及能源口径更强校验须单独验证。
 
 详见[验收记录](validation/public-model-integration-2026-12-01.md)。
+
+## 费用预留修正（12月1日晚）
+
+当前运行release已升级到c0d584bb2ee0，包含能源总量校验与按实际请求大小预留费用。主SDK和提取共用原账本及累计5元上限，不再为每次输入固定预留100万tokens。计价仍按完整UTF-8请求字节加65536余量、明确最大输出及高峰未命中费率；无法核清用量仍保留占用并暂停。
+
+农业银行原任务续跑前累计2.744846元，续跑2次请求后累计3.213318元、未结预留0。剩余1.786682元不足下一长历史请求的1.874854元预留，已正确暂停且未发送该请求。原6条指标不变，尚无检查建议、评分与导出。不要把本次预算修复验收写作农业银行整链完成。网页现显示具体剩余与所需预留，暂停时禁用重新启动，继续入口保留。
+
+详见[费用修正验收](validation/sized-budget-reservation-2026-12-01.md)。
